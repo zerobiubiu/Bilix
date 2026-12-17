@@ -23,6 +23,16 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# local read-only reference repositories (reference fact sources, never committed)
+.refs/
+
+# local scratch files
+.tmp-*
+
+# CRX signing keys (never commit private keys)
+.crx-key/
+*.pem
+
 # extension.js
 extension-env.d.ts
 

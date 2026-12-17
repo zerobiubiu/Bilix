@@ -1,69 +1,41 @@
-import ReactDOM from 'react-dom/client'
-import ContentApp from './ContentApp'
-import './styles.css'
-
-console.log('[From the page context] Hello from content_scripts!')
+import { BiliApiClient } from '../core/api/client'
+import { createBridgeClient, type BiliBridgeClient } from '../core/bridge/isolatedClient'
+import { FeatureRuntime } from '../core/runtime/featureRegistry'
+import { initSettings } from '../core/storage/settings'
+import { playerBarFeature } from '../features/player-bar'
+import { toolboxFeature } from '../features/toolbox'
 
 /**
- * Extension.js content_script entrypoint. The framework calls this on
- * injection and calls the returned function on HMR/teardown to clean up.
- * Do not invoke it yourself.
+ * Extension.js content_script entrypoint. 返回清理函数供 HMR/teardown 调用。
  */
 export default function initial() {
-  const rootDiv = document.createElement('div')
-  rootDiv.setAttribute('data-extension-root', 'true')
-  // Isolate the host from page styles (e.g. example.com ships div{opacity:.8},
-  // which would otherwise fade the whole widget): the shadow DOM only protects
-  // descendants; the host element itself still takes page CSS.
-  rootDiv.style.cssText = 'all: initial !important'
-  document.body.appendChild(rootDiv)
+  let runtime: FeatureRuntime | null = null
+  let bridge: BiliBridgeClient | null = null
+  let stopped = false
 
-  // Injecting content_scripts inside a shadow dom
-  // prevents conflicts with the host page's styles.
-  // This way, styles from the extension won't leak into the host page.
-  const shadowRoot = rootDiv.attachShadow({mode: 'open'})
+  const boot = async () => {
+    try {
+      await initSettings()
+      if (stopped) return
+      bridge = createBridgeClient()
+      runtime = new FeatureRuntime({
+        bridge,
+        api: new BiliApiClient(),
+        features: [playerBarFeature, toolboxFeature],
+      })
+      runtime.start()
+    } catch (error) {
+      console.warn('[Bilix] 初始化失败', error)
+    }
+  }
 
-  const styleElement = document.createElement('style')
-  shadowRoot.appendChild(styleElement)
-
-  fetchCSS().then((response) => (styleElement.textContent = response))
-
-  // Create a container for React to render into
-  const mountingPoint = ReactDOM.createRoot(shadowRoot)
-  mountingPoint.render(
-    <div className="content_script">
-      <ContentApp />
-    </div>
-  )
-
-  // The sidebar asks this page for its title over runtime messaging, and the
-  // answer leaves with the UI on teardown so a reload never answers twice.
-  chrome.runtime.onMessage.addListener(answerPageTitle)
+  void boot()
 
   return () => {
-    chrome.runtime.onMessage.removeListener(answerPageTitle)
-    mountingPoint.unmount()
-    rootDiv.remove()
+    stopped = true
+    runtime?.stop()
+    runtime = null
+    bridge?.dispose()
+    bridge = null
   }
-}
-
-function answerPageTitle(
-  message: {type?: string} | undefined,
-  _sender: chrome.runtime.MessageSender,
-  sendResponse: (answer: {title: string; url: string}) => void
-) {
-  if (!message || message.type !== 'getPageTitle') return
-
-  sendResponse({title: document.title, url: location.href})
-}
-
-async function fetchCSS() {
-  const cssUrl = new URL('./styles.css', import.meta.url)
-  const response = await fetch(cssUrl)
-
-  if (!response.ok) {
-    throw new Error(`Could not load ${cssUrl}: ${response.status}`)
-  }
-
-  return response.text()
 }

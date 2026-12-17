@@ -9,7 +9,7 @@
     }
   },
   "name": "Bilix",
-  "description": "Adds a sidebar panel to the browser with a simple React page.",
+  "description": "为哔哩哔哩网页端提供 MPV 风格播放器底栏与视频工具箱。",
   "icons": {
     "16": "images/icon-16.png",
     "32": "images/icon-32.png",
@@ -17,52 +17,42 @@
     "64": "images/icon-64.png",
     "128": "images/icon-128.png"
   },
-  "chromium:action": {
-    "default_icon": {
-      "16": "images/icon-16.png",
-      "32": "images/icon-32.png",
-      "48": "images/icon-48.png",
-      "64": "images/icon-64.png",
-      "128": "images/icon-128.png"
-    },
-    "default_title": "Open Side Panel"
-  },
-  "firefox:browser_action": {
-    "default_icon": {
-      "16": "images/icon-16.png",
-      "32": "images/icon-32.png",
-      "48": "images/icon-48.png",
-      "64": "images/icon-64.png",
-      "128": "images/icon-128.png"
-    },
-    "default_title": "Open Side Panel"
-  },
-  "chromium:side_panel": {
-    "default_path": "sidebar/index.html",
-    "default_title": "Side Panel Content"
-  },
-  "firefox:sidebar_action": {
-    "default_panel": "sidebar/index.html",
-    "default_title": "Side Panel Content",
-    "browser_style": false
-  },
-  "chromium:permissions": [
-    "sidePanel",
-    "tabs"
-  ],
-  "firefox:permissions": [
-    "tabs"
-  ],
   "background": {
-    "chromium:service_worker": "background.ts",
-    "firefox:scripts": [
-      "background.ts"
-    ]
+    "service_worker": "background/index.ts"
   },
+  "permissions": [
+    "storage",
+    "downloads",
+    "offscreen",
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "https://api.bilibili.com/*",
+    "https://*.hdslb.com/*",
+    "https://subtitle.bilibili.com/*",
+    "https://*.bilivideo.com/*",
+    "https://*.bilivideo.cn/*",
+    "https://*.mountaintoys.cn/*",
+    "https://*.akamaized.net/*",
+    "https://*.fastly.net/*",
+    "https://*.yirujs.com/*"
+  ],
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "https://www.bilibili.com/*",
+        "https://bilibili.com/*"
+      ],
+      "js": [
+        "content/main-world.ts"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.bilibili.com/*",
+        "https://bilibili.com/*"
       ],
       "js": [
         "content/scripts.tsx"

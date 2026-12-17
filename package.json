@@ -1,11 +1,20 @@
 {
   "private": true,
   "name": "bilix",
-  "description": "Adds a sidebar panel to the browser with a simple React page.",
+  "description": "Bilibili player enhancement with an MPV-style bottom bar, timeline wheel seeking, and hold-to-speed-up.",
   "version": "1.0.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zerobiubiu/Bilix.git"
+  },
+  "homepage": "https://github.com/zerobiubiu/Bilix#readme",
+  "bugs": {
+    "url": "https://github.com/zerobiubiu/Bilix/issues"
+  },
   "type": "module",
   "dependencies": {
+    "mp4box": "0.5.3",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
@@ -23,7 +32,9 @@
     "build:chrome": "extension build --browser chrome",
     "build:firefox": "extension build --browser firefox",
     "build:edge": "extension build --browser edge",
-    "typecheck": "tsc --noEmit"
+    "package:crx": "node scripts/package-crx.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "packageManager": "bun@1.4.5"
 }

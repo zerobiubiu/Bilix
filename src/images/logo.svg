@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="124 124 752 752" fill="none">
+  <defs>
+    
+    <linearGradient id="blue-main" x1="420" y1="330" x2="704" y2="550" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00ACEE" />
+      <stop offset="100%" stop-color="#00A2E8" />
+    </linearGradient>
+    <linearGradient id="blue-tl" x1="322" y1="386" x2="420" y2="386" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#009BE5" />
+      <stop offset="100%" stop-color="#0085D0" />
+    </linearGradient>
+    <linearGradient id="blue-tip" x1="606" y1="550" x2="704" y2="606" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0090DC" />
+      <stop offset="100%" stop-color="#007ECA" />
+    </linearGradient>
+
+    
+    <linearGradient id="pink-main" x1="322" y1="386" x2="704" y2="770" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF709D" />
+      <stop offset="100%" stop-color="#FB6795" />
+    </linearGradient>
+    <linearGradient id="pink-shadow-top" x1="420" y1="443" x2="355" y2="465" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EC4D80" />
+      <stop offset="100%" stop-color="#FA6795" />
+    </linearGradient>
+    <linearGradient id="pink-shadow-bottom" x1="420" y1="710" x2="454" y2="680" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E24376" />
+      <stop offset="100%" stop-color="#F65E8E" />
+    </linearGradient>
+    <linearGradient id="pink-shadow-right" x1="615" y1="556" x2="585" y2="590" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EC4F82" />
+      <stop offset="100%" stop-color="#FB6795" />
+    </linearGradient>
+  </defs>
+
+  
+  <g stroke="#00A6EB" stroke-width="50" stroke-linecap="round">
+    <line x1="356" y1="175" x2="438" y2="274" />
+    <line x1="644" y1="175" x2="562" y2="274" />
+  </g>
+
+  
+  <path d="M 500 274
+       C 818.5 274, 850 298.84, 850 550
+       C 850 801.16, 818.5 826, 500 826
+       C 181.5 826, 150 801.16, 150 550
+       C 150 298.84, 181.5 274, 500 274 Z" fill="#FFFFFF" stroke="#00A6EB" stroke-width="50" />
+
+  
+  <g>
+    
+    <polygon points="322,386.03 324,384.88 420,440.3 420,442.61 420,657.39 606,550 608,548.85 704,604.27 704,606.58 420,770.55 322,713.97" fill="url(#pink-main)" />
+
+    
+    <polygon points="322,386.03 420,442.61 420,490" fill="url(#pink-shadow-top)" />
+    <polygon points="420,657.39 456,636.61 420,770.55" fill="url(#pink-shadow-bottom)" />
+    <polygon points="606,550 704,606.58 570,570.78" fill="url(#pink-shadow-right)" />
+
+    
+    <polygon points="322,386.03 420,329.45 704,493.42 704,606.58 606,550 420,442.61" fill="url(#blue-main)" />
+
+    
+    <polygon points="322,386.03 420,329.45 420,442.61" fill="url(#blue-tl)" />
+    <polygon points="704,493.42 704,606.58 606,550" fill="url(#blue-tip)" />
+  </g>
+</svg>

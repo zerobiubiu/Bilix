@@ -22,7 +22,7 @@ language code and holding the same Name, Summary and Description lines. -->
 
 - Name: Bilix
   <!-- The store title, 100 characters at most on every store. -->
-- Summary: Adds a sidebar panel to the browser.
+- Summary: MPV-style control bar for the Bilibili web player.
   <!-- Chrome's summary, 132 characters at most. It doubles as the Safari
   subtitle only when it fits 30. -->
 - Subtitle: TODO a 30 character App Store subtitle
@@ -98,7 +98,7 @@ Per store answer sheets, filled from the two lines above:
 
 ### Single purpose
 
-Adds a sidebar panel to the browser.
+MPV-style control bar for the Bilibili web player.
 
 ### Permissions justification
 
@@ -107,12 +107,9 @@ the manifest requests, as the Chrome dashboard and the Edge Privacy page
 ask them. A reason that still starts with TODO is not sent. "Needed for
 the extension to work" fails review on every store. -->
 
-- sidePanel: Renders the extension's main interface in the browser side
-  panel. Requested on Chromium only.
-- tabs: TODO reason
-- Content script match <all_urls>: The content script runs on the pages the
-  user visits to render the extension's on-page interface. Narrow this to
-  the specific sites your extension needs before submitting.
+- Content script match https://www.bilibili.com/* and https://bilibili.com/*:
+  The content script only runs on Bilibili pages to render the custom player
+  control bar on the video player.
 
 Remote code: TODO (owner). Answer the remote code question on Chrome and
 Edge. Code facts, from the template's own source and not its npm packages:

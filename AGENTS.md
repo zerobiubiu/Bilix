@@ -37,3 +37,9 @@ Run `extension docs` to refresh the folder after an upgrade.
 - 若需要 `extension.config`，文件名必须为 `.js` / `.mjs` / `.cjs`，绝不能使用 `.ts`。
 - 通过 CLI 驱动自动化或运行态调试前，先执行 `bunx extension@latest capabilities` 校验当前能力契约。
 - 每次代码变更后必须通过 `bun run build` 与 `bun run typecheck` 两项校验。
+
+## B 站站点适配规程
+
+- 开发或修改任何 B 站页面交互前，**必须先阅读 `docs/bilibili-surface.md`**；该文件是当前站点事实基线（含探测日期、样本 URL 与 `[实测]` / `[参考]` / `[待实测]` 标记）。
+- 遇到未记录的选择器、播放器方法或接口字段，**严禁猜测**：优先查阅 `.refs/` 对应目录（`.refs/bewlycat`、`.refs/bilibili-evolved`；`.refs/bilibili-api-collect` 已归档且正文已清空，仅作历史警示），并通过 `@extension.dev/mcp` 或受控浏览器在真实页面探活确认后，同步更新 `docs/bilibili-surface.md`（写明日期、样本 URL 与实测结果）。
+- `.refs/` 仅作只读架构与事实参考，**严禁直接整文件拷贝第三方实现到 `src/`**；`.refs/` 已加入 `.gitignore`，不得提交。
