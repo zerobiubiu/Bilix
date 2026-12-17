@@ -48,7 +48,16 @@
 
 ## 安装
 
-### 方式一：安装 CRX（Chrome / Edge / Chromium）
+> **重要提示**：Chrome / Edge 稳定版会限制或禁用未上架 Chrome 应用商店的自签名 CRX。若安装 CRX 后提示“该扩展程序未列在 Chrome 应用商店中”且扩展无法启动，请直接使用下方「方式一：从 ZIP 解压加载」。这是浏览器的安全策略限制，不是扩展代码故障。
+
+### 方式一：从 ZIP 解压加载（Chrome / Edge / Chromium，推荐）
+
+1. 从 [Releases](https://github.com/zerobiubiu/Bilix/releases) 下载 `Bilix-v*-chrome.zip` 并解压到固定目录（不要删除该目录，后续加载与更新都需要它）。
+2. 打开 `chrome://extensions`（Edge 为 `edge://extensions`），开启右上角「开发者模式」。
+3. 点击「加载已解压的扩展程序」，选择解压后的目录（其中包含 `manifest.json`）。
+4. 刷新已打开的 B 站页面；右侧应出现 Bilix 悬浮图标。
+
+### 方式二：安装 CRX（Chrome / Edge / Chromium）
 
 前往 [Releases](https://github.com/zerobiubiu/Bilix/releases) 下载最新 `Bilix-v*.crx`：
 
@@ -57,14 +66,17 @@
 3. 将下载的 `.crx` 文件拖入扩展管理页面，确认安装。
 4. 打开任意 B 站视频页，右侧应出现 Bilix 悬浮图标。
 
-> 说明：此 CRX 为项目自签名（CRX3，扩展 ID `egpfbfklhclhocehmmpjcoidcnanlbie`），未上架 Chrome Web Store。部分受管理环境或新版 Chrome 可能限制非商店 CRX 拖拽安装，此时请使用下方“解压安装”方式。
+> 说明：此 CRX 为项目自签名（CRX3，扩展 ID `egpfbfklhclhocehmmpjcoidcnanlbie`），未上架 Chrome Web Store。部分受管理环境或新版 Chrome 可能限制非商店 CRX 拖拽安装，此时请使用上方“从 ZIP 解压加载”方式。
 
-### 方式二：从 ZIP 解压加载（Chrome / Edge / Chromium）
+### 常见问题：安装 CRX 后提示“未列在 Chrome 应用商店中”或扩展无法启动
 
-1. 从 [Releases](https://github.com/zerobiubiu/Bilix/releases) 下载 `Bilix-v*-chrome.zip` 并解压到固定目录。
-2. 打开 `chrome://extensions`，开启「开发者模式」。
-3. 点击「加载已解压的扩展程序」，选择解压后的目录（其中包含 `manifest.json`）。
-4. 刷新已打开的 B 站页面。
+这是 Chrome / Edge 对非 Chrome Web Store 来源扩展的安全策略，不是扩展代码错误。推荐处理步骤：
+
+1. 打开 `chrome://extensions`（Edge 为 `edge://extensions`），移除已安装但被禁用的 Bilix。
+2. 从 [Releases](https://github.com/zerobiubiu/Bilix/releases) 下载 `Bilix-v*-chrome.zip`，解压到固定文件夹。
+3. 开启「开发者模式」→ 点击「加载已解压的扩展程序」→ 选择包含 `manifest.json` 的解压目录。
+4. 确认扩展开关已启用后刷新 B 站页面。
+5. 如果确实需要以 CRX 形式部署（例如企业内网），需要配置 Chrome/Edge 企业策略 `ExtensionInstallForcelist` 并自托管 HTTPS 的 CRX 与 `update.xml` 更新清单，或上架 Chrome Web Store（可选择“未列出 / Unlisted”发布）；例如 Chrome 命令行测试可配合 `--load-extension` 加载解压后的目录。
 
 ### 方式三：Firefox
 
@@ -101,6 +113,20 @@ bun run package:crx        # 读取 dist/bilix-<version>-chrome.zip，输出 dis
 
 - **请备份该私钥**；后续版本必须复用同一私钥，才能保持扩展 ID 不变并让已安装用户顺利升级。
 - 不要提交私钥或将其上传到 Release；只需要发布 `.crx` 和 `.zip`。
+
+### GitHub Actions 自动打包发布
+
+仓库已配置 `.github/workflows/release.yml`：
+
+- 推送形如 `v1.2.3` 的标签时，自动执行类型检查、单元测试、构建 Chrome ZIP、读取仓库 Secret `CRX_PRIVATE_KEY` 生成 CRX3，并创建/更新对应版本的 GitHub Release，上传 `Bilix-v<版本>-chrome.crx`、`Bilix-v<版本>-chrome.zip` 与 `SHA256SUMS.txt`。
+- 在 Actions 页面手动触发（`workflow_dispatch`）时只构建、签名打包并上传工作流 Artifact，不会创建 Release。
+- 发布前需将 `.crx-key/bilix.pem` 转为单行 Base64 写入仓库 Secret：
+
+```bash
+base64 -w0 .crx-key/bilix.pem | gh secret set CRX_PRIVATE_KEY --repo zerobiubiu/Bilix
+```
+
+- 发版流程：同步更新 `src/manifest.json` 与 `package.json` 的版本号 → 提交并推送 `main` → 打标签并推送（如 `git tag v1.0.1 && git push origin v1.0.1`）。工作流会校验标签、`manifest.json` 与 `package.json` 版本一致。
 
 ## 使用说明
 
@@ -172,7 +198,7 @@ bun run build:firefox      # 构建 Firefox 生产包（dist/firefox）
 - 高清/4K/8K/大会员/试看内容受账号权限与站点策略限制；扩展不绕过登录、付费、DRM 或风控。
 - 批量下载当前按条目顺序执行简单模式混流；超阈值大视频需单独使用流式保存或高级模式，不提供批量目录直写。
 - Firefox 构建为显式降级版本：不可用 `offscreen` 与 File System Access 的部分能力会收起或回退到高级模式/外部命令。
-- 自签名 CRX 不在商店分发；浏览器安全策略更新可能导致直接拖拽安装受限，可改用“加载已解压的扩展程序”。
+- 自签名 CRX 不在商店分发；Chrome / Edge 稳定版可能提示“该扩展程序未列在 Chrome 应用商店中”并禁用扩展，此时请使用发行版 ZIP 通过“加载已解压的扩展程序”安装，这是最稳定的本地安装方式。
 - 本项目与哔哩哔哩官方无关，仅供个人学习与自用；请遵守站点服务条款与内容版权，不要用于侵权行为。
 
 ## 贡献

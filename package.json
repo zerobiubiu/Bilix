@@ -1,7 +1,7 @@
 {
   "private": true,
   "name": "bilix",
-  "description": "Bilibili player enhancement with an MPV-style bottom bar, timeline wheel seeking, and hold-to-speed-up.",
+  "description": "为哔哩哔哩网页端提供 MPV 风格播放器底栏、悬浮视频工具箱与视频/字幕下载的浏览器扩展。",
   "version": "1.0.0",
   "license": "MIT",
   "repository": {

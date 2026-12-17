@@ -1,0 +1,104 @@
+name: 构建并发布扩展
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: 构建、测试、签名打包与发布
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 安装依赖
+        run: bun install --frozen-lockfile
+
+      - name: 校验版本与标签
+        id: version
+        run: |
+          VERSION=$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('src/manifest.json','utf8')).version)")
+          PACKAGE_VERSION=$(node -e "console.log(JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version)")
+          if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
+            echo "src/manifest.json 版本 $VERSION 与 package.json 版本 $PACKAGE_VERSION 不一致" >&2
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "标签 ${GITHUB_REF_NAME} 与项目版本 v${VERSION} 不一致" >&2
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "当前打包版本：v${VERSION}"
+
+      - name: TypeScript 类型检查
+        run: bun run typecheck
+
+      - name: 运行单元测试
+        run: bun test
+
+      - name: 构建 Chrome 扩展并打包 ZIP
+        run: bunx extension build --browser=chrome --zip
+
+      - name: 写入 CRX 签名私钥
+        env:
+          CRX_PRIVATE_KEY_BASE64: ${{ secrets.CRX_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CRX_PRIVATE_KEY_BASE64" ]; then
+            echo "缺少仓库 Secret：CRX_PRIVATE_KEY" >&2
+            exit 1
+          fi
+          mkdir -p .crx-key
+          umask 077
+          printf '%s' "$CRX_PRIVATE_KEY_BASE64" | base64 --decode > .crx-key/bilix.pem
+
+      - name: 生成 CRX3 安装包并整理发布资产
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          bun run package:crx
+          cp "dist/bilix-${VERSION}-chrome.zip" "dist/Bilix-v${VERSION}-chrome.zip"
+          cd dist
+          sha256sum "Bilix-v${VERSION}-chrome.crx" "Bilix-v${VERSION}-chrome.zip" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bilix-v${{ steps.version.outputs.version }}-chrome
+          path: |
+            dist/Bilix-v${{ steps.version.outputs.version }}-chrome.crx
+            dist/Bilix-v${{ steps.version.outputs.version }}-chrome.zip
+            dist/SHA256SUMS.txt
+
+      - name: 发布 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          CRX="dist/Bilix-v${VERSION}-chrome.crx"
+          ZIP="dist/Bilix-v${VERSION}-chrome.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$CRX" "$ZIP" dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" "$CRX" "$ZIP" dist/SHA256SUMS.txt \
+              --title "Bilix ${TAG}" \
+              --generate-notes \
+              --latest
+          fi
