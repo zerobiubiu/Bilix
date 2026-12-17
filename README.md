@@ -152,6 +152,7 @@ Bilix 为本地运行的只读增强工具：
   - `declarativeNetRequestWithHostAccess`：为 B 站媒体 CDN 请求补充必要 `Referer` 头，解决防盗链 403。
   - Host 权限仅覆盖 B 站 API、字幕、封面与媒体 CDN 域名（`api.bilibili.com`、`*.hdslb.com`、`subtitle.bilibili.com`、`*.bilivideo.com`、`*.bilivideo.cn`、CDN 必要域名）；不申请 `<all_urls>`。
 - 视频/字幕文件直接保存到用户本地，不经过任何第三方服务器。
+- 完整隐私政策见 [PRIVACY.md](PRIVACY.md)。
 
 ## 项目结构
 
@@ -221,3 +222,5 @@ bun run build:chrome
 ## License
 
 [MIT](LICENSE) © 2026 zerobiubiu
+
+Chrome Web Store 上架文案与权限说明见 [STORE.md](STORE.md)。
