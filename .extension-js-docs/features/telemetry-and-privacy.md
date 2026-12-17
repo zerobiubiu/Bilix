@@ -1,0 +1,123 @@
+# Telemetry and privacy controls
+Source: https://extension.js.org/docs/features/telemetry-and-privacy
+
+Review the Extension.js telemetry contract: what anonymous data is collected, what is never collected, and how to opt out of telemetry entirely.
+
+Extension.js collects a tiny amount of anonymous telemetry to understand which commands you run and which fail. It never collects source code, file paths, URLs, or project content.
+
+The privacy bar is strict by design:
+
+* Two events total: `command_executed` and `command_failed`
+* Three properties on every event: `command`, `success`, `version`
+* Opt-out with an environment variable, a CLI flag, or a persistent consent command
+* Extension.js samples and caps events to stay well inside the [PostHog](https://posthog.com/) (open-source analytics) free tier
+
+## What Extension.js collects
+
+Per CLI run, at most one of the following. The exception is a watch session (`dev`, `start`, `preview`), which reports `command_executed` with `session: started` when it comes up and a later `command_failed` if it breaks. A `dev` session also reports `command_executed` with `session: ready` once the session is ready to use, so one run can produce three rows:
+
+| Event | Sampled | Properties |
+| - | - | - |
+| `command_executed` | 20 % (configurable, see below) | `command`, `success: true`, `version` |
+| `command_failed` | 100 % (Extension.js always sends failures) | `command`, `success: false`, `version`, `code`, `exit_code` |
+
+The `session: ready` row tells a `dev` that worked from one that hung before the browser opened. With a launched browser, it is sent when the browser accepted the extension. With Safari, it is sent when the first packaging pass finished, whether or not the extension is turned on. With `--no-browser`, it is sent when the first compile finished without errors. The row carries no timing, no browser name and no project detail. `start` and `preview` do not send it.
+
+A failure adds two more properties so a failure count reads as a cause rather than a number. `code` is one name from the CLI's fixed error catalog, for example `E_MANIFEST_NOT_FOUND`, and `exit_code` is the process exit code as an integer from 0 to 255. `code` is checked against the catalog before it is sent, so a Node errno, an error message, or any value that is not a catalog name is dropped and the event reports `E_INTERNAL` instead. No error text ever travels.
+
+When a run offers to download a managed browser on a first run, the command's own event carries the outcome, so an offer someone accepted can be told apart from one that ended the session. `browser_install` is one of `offered`, `accepted`, `declined` or `failed`, `browser_install_browser` names the managed browser, for example `chrome`, and `browser_install_seconds` is the whole number of seconds a download took. There is no separate install event, the counts stay on the two events above.
+
+From 4.2.0, `dev`, `start`, `preview`, and `build` add a `browser` property when the run targets one browser, whether it came from `--browser`, from `extension.config.js`, or from the default. Its value is one of six words: `chrome`, `edge`, `firefox`, `safari`, `chromium-based`, or `gecko-based`. `chromium` and named Chromium forks such as Brave are sent as `chromium-based`. Named Gecko forks such as LibreWolf, and `firefox-based`, are sent as `gecko-based`. A run with `--chromium-binary` sends `chromium-based`, and a run with `--gecko-binary` or `--firefox-binary` sends `gecko-based`, so a binary path, a product name, or a version never travels. The property is absent when a run targets several browsers, for `webkit-based`, `chromium-emulator`, or any other value, and on a failure before the command chose its browser.
+
+The `create` command adds two more properties so a broken advertised starter shows up in its failure counts: `template` (the starter name as listed by `extension create --help`, or absent. From 4.2.0, a `create` with no `--template` sends the default starter's name, `typescript`) and `source` (`cli`, or `templates` when the docs template gallery started the create). `template` is checked against the published starter list before it is sent. A GitHub URL, a local folder path, or any other value that is not an advertised name is dropped rather than trimmed, so a private repository or a directory name never leaves the machine. `source` is checked the same way against those two surfaces, and any other value is sent as `cli`. The `create` command is also exempt from sampling, so template usage numbers stay accurate.
+
+Common context attached to every event: `os` (`darwin`/`linux`/`win32`), `arch`, `node_major`, `is_ci`, `is_source_build`, `package_manager`, and `app`, which is always the word `extension`. Nothing else. `package_manager` is one of `npm`, `pnpm`, `yarn`, `bun` or `unknown`. It is the first word of the `npm_config_user_agent` variable that a package manager sets, and the version after it is never sent. `is_source_build` is a single boolean answering "was this a registry install or a repository checkout". It is computed from the shape of the install path (whether a `node_modules`-style segment sits above the CLI). The path itself is never read into the event, sent, or hashed.
+
+## Volume controls
+
+Three independent controls limit how much data leaves the machine:
+
+* **Sampling:** Extension.js samples `command_executed` at 20 % by default. Override with `EXTENSION_TELEMETRY_SAMPLE_RATE` (0.0–1.0). Failures are never sampled, and neither are the `session` rows.
+* **Per-run cap:** at most **3 events** per CLI process. Override with `EXTENSION_TELEMETRY_MAX_EVENTS`.
+* **Debounce (duplicate suppression):** Extension.js drops duplicate `(event, command, success, session)` tuples within 60 s. Override with `EXTENSION_TELEMETRY_DEBOUNCE_MS`.
+
+## What Extension.js never collects
+
+The Extension.js telemetry contract explicitly excludes:
+
+* Source code, manifest contents, HTML output, or `package.json` contents
+* Repo names, Git remotes, GitHub org/user names, branch names, commit SHAs, or preview URLs
+* Dependency lists, permission lists, or freeform project identifiers
+* Environment variable values, filesystem paths, or machine-local URLs
+* Stack traces, error messages, or free-text error names
+* IP addresses. The PostHog project discards the request address at ingestion (`anonymize_ips`) and every payload sends `$ip: null` with `$geoip_disable: true`, so no location is derived from it either. Events sent before 2026-10-06 carried the request address.
+
+## Releases before 4.0
+
+The 3.x line sent a different schema, published in the repository contract until 2026-04-17: lifecycle events (`cli_boot`, `cli_command_start`, `cli_command_finish`, `cli_vendor_start`, `cli_vendor_finish`, `cli_shutdown`, `cli_telemetry_consent`), `manifest_summary` (permission and content script counts), `project_profile` (framework family and package manager), `workflow_profile` (a usage cohort) and `cli_build_summary` (asset counts and bytes). Counts, booleans and names from fixed lists, never a path, a URL or a project name. Installs still on 3.x keep sending those events, and since 2026-10-07 the PostHog project drops every event that is not one of the two above at ingestion, so nothing from that schema is stored any more.
+
+## Opt out
+
+Three ways to disable telemetry, listed in precedence order:
+
+```bash theme={null}
+# 1. Environment variable (wins over everything else)
+EXTENSION_TELEMETRY_DISABLED=1 npx extension@latest dev   # preferred
+DO_NOT_TRACK=1 npx extension@latest dev                   # cross-tool convention
+EXTENSION_TELEMETRY=0 npx extension@latest dev            # back-compat, also honored
+
+# 2. Per-run flag
+npx extension@latest dev --no-telemetry
+
+# 3. Persistent consent file via the telemetry command
+extension telemetry disable
+extension telemetry enable
+extension telemetry status    # show current state (default when no argument)
+extension telemetry reset     # remove the stored ID, consent, and audit log
+```
+
+From 4.2.0, Extension.js honors `DO_NOT_TRACK`. Any value other than empty, `0`, or `false` turns telemetry off. It wins over `EXTENSION_TELEMETRY=1` and over a stored `enabled` consent. Under it, Extension.js prints no first-run notice and creates no telemetry files.
+
+From 4.2.0, `extension telemetry status` prints four lines: the state and its source, the anonymous ID, the consent file, and the audit log. When an environment variable turned telemetry off, the source names it, as in `Telemetry: disabled (source: env, DO_NOT_TRACK)`. Reading the status creates no files.
+
+`extension telemetry reset` removes the anonymous ID, the consent, the first-run notice marker, and the audit log with its backup. The next run starts fresh and shows the first-run notice again. When the reset removed a stored opt-out, the command says so. Run `extension telemetry disable` afterward to keep telemetry off.
+
+The consent file lives at `$XDG_CONFIG_HOME/extensionjs/telemetry/consent` (or the platform equivalent). When that location is not writable, storage falls back in order: the platform cache directory, then a folder under the system temp directory. From 4.2.0, Extension.js never writes telemetry files in your project folder, so nothing it stores can end up committed with the project. When no folder is writable, telemetry is off for that run (`source: storage`), and Extension.js sends nothing and prints no notice. Releases up to 4.1.41 fell back to `./.cache/extensionjs` in the working directory.
+
+## Default behavior
+
+In an interactive terminal, telemetry is **opt-out**. On the first run where none of the overrides above apply, Extension.js prints a one-line notice explaining how to disable it. It also records an `enabled` consent marker so the notice does not repeat.
+
+### CI is off by default
+
+In CI with nothing attached to stdout (a CI marker set and no TTY), telemetry is **off by default** and reports `source: ci`. A stored `enabled` consent does not carry into a pipeline: consent recorded by a person at a keyboard cannot cover a pipeline that inherited that home directory, so the stored opt-in is demoted below the CI gate. A stored `disabled` is a refusal, and a refusal always wins, in CI and everywhere else.
+
+To send telemetry from a pipeline on purpose, set `EXTENSION_TELEMETRY=1`. That explicit machine-level opt-in sits above the CI gate.
+
+## Local audit log
+
+Extension.js appends every event it considers sending (whether or not it actually ships) to `events.jsonl` next to the consent file. Inspect it any time. Delete it freely.
+
+The audit log stays bounded. At 1 MiB it rolls to a single `events.jsonl.1` backup, replacing any previous backup. Override the cap with `EXTENSION_TELEMETRY_AUDIT_MAX_BYTES`. A file grossly over the cap (10 times or more) is dropped instead of kept. If the audit write itself fails, Extension.js disables all further sends for that run: an event that cannot be audited locally is not sent.
+
+## Update check
+
+`dev`, `start`, `preview`, and `build` ask the npm registry whether a newer Extension.js is out, and print a notice when one is. The check asks the registry that npm would use. It is off under `--output json` or `--wait-format json`, in CI, and when `EXTENSION_NO_UPDATE_CHECK=1` or `NO_UPDATE_NOTIFIER=1` is set.
+
+The answer is cached for one hour per registry, in `update-check.json` under the user cache folder: `$XDG_CACHE_HOME/extensionjs` when that variable is set, `~/Library/Caches/extensionjs` on macOS, `%LOCALAPPDATA%\extensionjs\Cache` on Windows, and `~/.cache/extensionjs` elsewhere.
+
+From the release after 4.2.0, a registry that does not answer is remembered for the same hour, so a closed network costs the wait once an hour. A `build` that finishes first waits at most two seconds for the answer, so the notice still prints and the answer is kept for the next run.
+
+From the release after 4.2.0, the check also runs only when stderr is a terminal. A run whose output a script pipes neither prints the notice nor waits on the registry.
+
+## Best practices
+
+* Use `EXTENSION_TELEMETRY_DISABLED=1` or `DO_NOT_TRACK=1` in CI when policy requires no telemetry.
+* Treat privacy regressions as product regressions.
+* Read the repository-level contract for the exact event list.
+
+## Next steps
+
+* Review [Global flags](/docs/workflows/global-flags) for `--no-telemetry` and environment variable overrides.
+* Use [build](/docs/commands/build) and [dev](/docs/commands/dev) for release and automation workflows.
+* Read the repository-level [`docs/TELEMETRY.md`](https://github.com/extension-js/extension.js/blob/main/docs/TELEMETRY.md) contract for the exact event list.

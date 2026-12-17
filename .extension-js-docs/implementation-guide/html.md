@@ -1,0 +1,275 @@
+# HTML entrypoints for extension pages
+Source: https://extension.js.org/docs/implementation-guide/html
+
+Build extension UIs with plain HTML entrypoints. Extension.js handles asset wiring, script and style bundling, and dev-time update behavior for pages.
+
+Extension.js processes HTML entrypoints from two sources: manifest fields and the special `pages/` folder. Manifest fields include popup, options, side panel, new tab, and DevTools. Use `pages/` for routes the manifest does not name directly.
+
+Extension.js walks each entry for scripts, styles, and linked assets. You author plain HTML and Extension.js configures everything automatically.
+
+## Template examples
+
+### `new`
+
+![new template screenshot](https://mintcdn.com/extensionjs/etcqPhDg4wwyPkcC/images/examples/newtab/screenshot.png?fit=max\&auto=format\&n=etcqPhDg4wwyPkcC\&q=85\&s=f4502f48e1600a3c3089c17fd89a9838)
+
+Minimal new-tab extension with an HTML page entrypoint.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=newtab
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=newtab
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=newtab
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=newtab
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=newtab
+```
+
+Repository: [extension-js/templates/newtab](https://github.com/extension-js/templates/tree/main/examples/newtab)
+
+### `sidebar`
+
+![sidebar template screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/sidebar/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=4b5c0fbb042751b8678e8e9d59db918b)
+
+Side panel extension with an HTML page entry for persistent companion UI.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=sidebar
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=sidebar
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=sidebar
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=sidebar
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=sidebar
+```
+
+Repository: [extension-js/templates/sidebar](https://github.com/extension-js/templates/tree/main/examples/sidebar)
+
+## HTML capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Entrypoint discovery | Compile HTML declared in manifest and `pages/` with one flow |
+| Asset wiring | Bundle referenced scripts and styles from HTML tags |
+| Public path handling | Keep intentional public-root assets stable |
+| Dev tracking | Recompile on HTML and referenced asset edits |
+
+## Supported HTML entrypoints
+
+The following manifest fields use HTML files as entrypoints:
+
+| Manifest field | File type expected |
+| - | - |
+| `action.default_popup` | `.html` |
+| `background.page` | `.html` |
+| `chrome_url_overrides.*` | `.html` |
+| `devtools_page` | `.html` |
+| `options_ui.page` / `options_page` | `.html` |
+| `page_action.default_popup` | `.html` |
+| `sandbox.pages` | `.html` |
+| `side_panel.default_path` | `.html` |
+| `sidebar_action.default_panel` | `.html` |
+
+You can also add standalone pages under `pages/` without expanding manifest entrypoint fields for every file.
+
+## Sample HTML entry
+
+```html theme={null}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Extension Page</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <script src="./main.ts"></script>
+  </body>
+</html>
+```
+
+## How Extension.js processes HTML
+
+For each HTML entrypoint, Extension.js:
+
+1. Emits the HTML file into compilation.
+2. Discovers local scripts/styles/static assets from tags.
+3. Bundles scripts/styles as proper extension outputs.
+4. Patches HTML to inject compiled bundle references.
+5. Keeps public-root references (like `/icon.png`) as public assets.
+
+Static assets referenced from HTML are emitted at their source-relative paths, so runtime references (such as an `<img>` `src` you also read from JavaScript) resolve in the built extension the same way the browser serves them from source.
+
+A page that another page loads in an `<iframe>` ships as its own file under `assets/`. Its scripts, stylesheets, and images ship as copies, and its references point at those copies. `dev` watches them, so a save updates the frame. The build does not bundle the scripts of such a page, so write them as plain browser JavaScript. A page that only an `<a href>` link reaches is not copied. Put that page under `pages/` instead.
+
+### Multiple classic scripts on one page
+
+When a page lists several `<script>` tags and none of them use `type="module"`, the scripts share one sloppy-mode global scope in the browser: `var` declarations and implicit globals from one file are visible to the next. Extension.js preserves this by concatenating all-classic script lists into one shared scope, in tag order, so cross-script globals survive the build. Pages with at least one `type="module"` script keep standard per-script bundling.
+
+## Development behavior
+
+* Extension.js tracks HTML and referenced assets in file dependencies, so edits trigger recompilation.
+* Script changes use hot module replacement (HMR) where supported in the injected script flow.
+* If the HTML script/style entry list changes (add/remove entries), a running `extension dev` session restarts its compiler by itself. You do not restart the command.
+* A manifest edit that adds, removes, or renames an HTML entrypoint restarts the compiler the same way.
+* From the release after 4.1.41, a page script or stylesheet with no file warns.
+* The page then ships without that file.
+* That warning shows at startup, in a production build, and after you delete the file.
+* Set `EXTENSION_STRICT_REFS=true` to make a missing page file an error.
+* A missing popup, options, devtools, or background page fails the build. The browser refuses such an extension.
+* A missing sandbox or side panel page warns.
+* A missing page under `pages/` warns once and names the file.
+* A missing page that only a script opens, such as a devtools panel, warns the same way.
+
+## Paths and environment variables
+
+* Extension.js resolves relative paths from the HTML file location.
+* Extension.js treats leading `/` paths as extension public-root paths.
+* A `<base href>` tag is honored for links and removed from the page: `<a href>`, `<area href>`, and `<form action>` values are resolved against it and written into the output, while scripts, styles, and images stay inside the extension.
+* Extension.js replaces `$EXTENSION_PUBLIC_*` and related placeholders in emitted HTML during compilation.
+
+## Using extra pages
+
+Place extra files in `pages/`:
+
+```plaintext theme={null}
+pages/
+└── extra-page.html
+```
+
+## Common extension surfaces
+
+Most extension surfaces that render UI are HTML entrypoints with different manifest fields and runtime expectations. Use the surface that matches your interaction model, then keep the HTML page itself thin.
+
+| Surface | Manifest field | Good fit |
+| - | - | - |
+| Popup | `action.default_popup` or `browser_action.default_popup` | short, task-focused UI opened from the toolbar |
+| Page action popup | `page_action.default_popup` | address-bar popup on Firefox, shipped as its own page beside the toolbar popup |
+| Options page | `options_ui.page` or `options_page` | durable settings and preferences |
+| Side panel | `side_panel.default_path` or `sidebar_action.default_panel` | persistent companion UI alongside the current tab |
+| DevTools page | `devtools_page` | debugging or inspection tools for your extension |
+| New tab override | `chrome_url_overrides.newtab` | full-screen extension-owned browser surface |
+| Sandbox page | `sandbox.pages` | isolated HTML when sandboxed execution is required |
+
+### Popup
+
+Use a popup for fast, focused actions:
+
+* Quick status checks.
+* One-step commands.
+* Small forms or toggles.
+
+Keep popups small and resilient. Popups open and close frequently, so avoid assuming long-lived in-memory UI state.
+
+#### Popup size and width
+
+There is no manifest field for popup dimensions. The browser sizes the popup to fit your rendered HTML, within hard limits of 25x25 minimum and 800x600 maximum CSS pixels. To control width, set it on the root of your markup:
+
+```css theme={null}
+body {
+  width: 360px;
+  margin: 0;
+}
+```
+
+Avoid `width: 100vw` or percentage widths on the root: the popup viewport derives from your content, so circular sizing produces a collapsed or jittery popup. If the UI wants more than 800x600, it has outgrown the popup surface; use a side panel or a new tab page instead.
+
+### Options page
+
+Use an options page when you need to configure durable behavior:
+
+* Account or integration settings.
+* Feature toggles.
+* Keyboard or workflow preferences.
+
+Pair options pages with browser storage so settings survive restarts and background or content-script code can read them.
+
+#### Options page in the browser's dialog
+
+With `"options_ui": {"page": "...", "open_in_tab": false}`, a Chromium browser shows the page in a dialog on its extensions page and sizes the dialog from the page's first layout. A page whose first render is empty, such as a component that returns `null` until `chrome.storage` answers, would lay out at zero height and leave the dialog empty.
+
+Extension.js prevents that for Chromium targets: it adds `html{min-height:32px}` to that page in development and production builds, so the dialog always opens. From the release after 4.1.41, the rule ships as a small style sheet, `options/dialog-floor.css`, linked first in the page's `<head>`. It is a file and not an inline style, so it also works when your `content_security_policy` sets `style-src 'self'`. Still render the page at once with default values and fill in the stored values when they arrive. The dialog then opens at its real size instead of growing a moment later.
+
+### Side panel
+
+Use a side panel when the extension needs a persistent workspace next to the current page:
+
+* Research or note-taking companions.
+* Tab-aware assistants.
+* Page analysis results that should stay visible while you navigate.
+
+Side panel HTML is still an extension page entrypoint. The difference is the surface semantics, not the build pipeline.
+
+### DevTools page
+
+Use `devtools_page` when the extension provides tooling for developers:
+
+* Inspection panels.
+* Request or DOM diagnostics.
+* Project-specific debugging helpers.
+
+Treat this as a specialized surface. It usually needs stronger messaging patterns because it often coordinates with background logic and inspected tabs.
+
+### New tab override
+
+Use `chrome_url_overrides.newtab` when the extension owns the whole new-tab experience.
+
+This is usually the best fit for rich, app-like UIs where a popup would be too constrained.
+
+### Sandbox page
+
+Use sandbox pages only when the feature truly needs the sandbox model. They are HTML entrypoints too, but they exist for a narrower set of browser-extension security and execution constraints. See [Sandbox pages](/docs/implementation-guide/sandbox-pages) for configuration, capabilities, and the postMessage pattern.
+
+## Surface authoring pattern
+
+A good default structure for any HTML surface is:
+
+1. Keep the HTML file minimal.
+2. Mount one script entry.
+3. Import styles from that script or a linked stylesheet.
+4. Move browser API coordination into dedicated modules.
+
+That pattern works well for popup, options, side panel, DevTools, and new-tab surfaces.
+
+## Best practices
+
+* Keep entry HTML minimal and import app code through scripts.
+* Use relative paths for project assets and `/` paths only for intentional public assets.
+* Use `pages/` for additional extension pages that are not primary manifest UI entrypoints.
+* Treat script/link add/remove changes as structural changes that may require restart.
+* Choose the surface by user interaction model first, then implement it as a thin HTML page entrypoint.
+* Keep surface-specific state in storage or background coordination instead of assuming the UI page always stays mounted.
+
+## Next steps
+
+* Understand update outcomes in [dev update behavior](/docs/workflows/dev-update-behavior).
+* Persist settings and state with [Storage](/docs/implementation-guide/storage).
+* Coordinate UI pages with [Messaging](/docs/implementation-guide/messaging).
+* Learn more about [Special folders](/docs/features/special-folders).
+* Continue with [CSS in development](/docs/implementation-guide/css).
+
+## Video walkthrough
+
+[Extension.js: New Tab template](https://www.youtube-nocookie.com/embed/fouoMkXLyvQ?rel=0)

@@ -22,7 +22,8 @@
     "preview": "extension preview",
     "build:chrome": "extension build --browser chrome",
     "build:firefox": "extension build --browser firefox",
-    "build:edge": "extension build --browser edge"
+    "build:edge": "extension build --browser edge",
+    "typecheck": "tsc --noEmit"
   },
   "packageManager": "bun@1.4.5"
 }

@@ -1,0 +1,115 @@
+# Inspect command for DOM and tab discovery
+Source: https://extension.js.org/docs/commands/inspect
+
+Inspect a page or content DOM from the terminal with the Extension.js inspect command. List tabs, fetch HTML summaries, and attach recent console lines.
+
+Inspect a page or content DOM through the agent bridge, without CDP and without opening DevTools.
+
+`inspect` asks a running dev session what a document looks like right now. It can list open tabs, return a structural summary or raw HTML, and attach the last console lines for the same target.
+
+The session must run with the control channel unlocked: start it with `extension dev --allow-control`. A refusal names the missing flag, so a denied call tells you exactly how to restart the session.
+
+[Extension.js: extension inspect](https://www.youtube-nocookie.com/embed/AwDHHXSqDNs?rel=0)
+
+## When to use `inspect`
+
+* You want to confirm what your content script actually rendered into a page.
+* An agent needs tab ids to target [`eval`](/docs/commands/eval) or `inspect` calls precisely.
+* You want DOM state and the matching console tail in one machine-readable result.
+
+## Usage
+
+```bash npm theme={null}
+extension inspect [project-path] [options]
+```
+
+```bash pnpm theme={null}
+extension inspect [project-path] [options]
+```
+
+```bash yarn theme={null}
+extension inspect [project-path] [options]
+```
+
+```bash bun theme={null}
+extension inspect [project-path] [options]
+```
+
+```bash deno theme={null}
+extension inspect [project-path] [options]
+```
+
+## Arguments and flags
+
+| Flag | What it does | Default |
+| - | - | - |
+| `[project-path]` | Path to the extension project root. | `process.cwd()` |
+| `--context <context>` | What to inspect: `content`, `page`, or an open surface (`popup`, `options`, `sidebar`, `devtools`, `newtab`, `history`, `bookmarks`). | `content` |
+| `--url <glob\|substring>` | For `content`/`page`: the document to target, resolved to its tab. | unset |
+| `--tab <id>` | For `content`/`page`: a specific tab. Without it, the `--url` match wins, else the active tab. | active tab |
+| `--list-tabs` | List open tabs as `{id, url, title, active, windowId}` and exit. | off |
+| `--include <list>` | Comma-separated result parts: `html`, `summary`. | `summary` |
+| `--max-bytes <n>` | Cap on returned HTML bytes. From the release after 4.1.39, a value above `262144` is lowered to `262144`. | `262144` |
+| `--with-console [n]` | Also include the last `n` console lines for the target. | `20` when set |
+| `--browser <browser>` | Which session to target (`chrome`, `chromium`, `edge`, `firefox`, `safari`). | `chromium` |
+| `--timeout <ms>` | Command timeout in milliseconds. | `5000` |
+| `--output <pretty\|json>` | Output format (`json` wraps the result in the schema-1 envelope). | `pretty` |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | From 4.4.3. How much the command prints. What you asked for prints at every level. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+There is no `--deep-dom` flag. Deep DOM support is a bridge capability the session reports internally, not something you toggle per call.
+
+### Your extension's own pages in a tab
+
+From the release after 4.1.39, `--context page` also reads a tab that shows one of your extension's own pages. This works on Chrome and Firefox.
+
+A browser refuses to inject a script into an extension page. The CLI reads that tab over the browser's debugger port instead, and it needs exactly one open tab on that URL. On Firefox, it finds the page through `extensionBaseUrl` in [`ready.json`](/docs/contracts/ready-json).
+
+`--context content` on such a tab fails with a hint, because an extension page has no content script world. A tab that shows a page of another extension stays out of reach.
+
+## The discovery loop
+
+Numeric tab ids make targeting deterministic. The intended flow is list first, then inspect:
+
+```bash theme={null}
+extension inspect --list-tabs
+extension inspect --tab 412 --with-console
+```
+
+`--list-tabs` needs the unlocked control channel but no eval token, so it works in any `--allow-control` session. The result is an array of `{id, url, title, active, windowId}` objects. Feed the `id` value straight into `--tab` here or in `eval`.
+
+## Console augmentation
+
+`--with-console` merges a `console` array into the result: the last `n` log records for the same context and tab, read from the session's `logs.ndjson`. This gives an agent DOM state and console evidence in a single round trip. The augmentation is best effort and never fails the command.
+
+Both output modes show it. Pretty mode prints the console lines after the DOM summary in the same `[seq] LEVEL (context) message` format `logs` uses, or `(no console lines captured)` when the tail is empty. `--output json` carries the raw records in the envelope's `console` array.
+
+## Truncation
+
+HTML larger than `--max-bytes` comes back truncated. Pretty mode prints a truncation notice on stderr, and `--output json` sets `truncated: true` in the envelope (see [Result envelope](/docs/contracts/result-envelope)).
+
+From the release after 4.1.39, one result carries at most 256 KB, and `--max-bytes` cannot raise that. A value above `262144` is lowered to it, and a `warnings` entry says so.
+
+The cap counts the whole result as JSON, and markup grows when it is escaped. HTML under `--max-bytes` can still be cut to fit. The result then carries `truncated: true`, `value.htmlTruncated: true`, and a `warnings` entry that gives the `eval` call to read the rest:
+
+```plaintext theme={null}
+html cut to 180000 of 400000 characters to fit the 262144-byte result cap. Read on with eval: document.documentElement.outerHTML.slice(180000, 380000)
+```
+
+## Failure modes
+
+* No session found for the browser: `E_SESSION_NOT_FOUND`, with the exact `extension dev` command to run.
+* From the release after 4.1.39, a session that has ended answers `E_SESSION_NOT_FOUND` too, and the message prints the command that starts it again. See [When the session has ended](/docs/debugging#when-the-session-has-ended).
+* Session running without `--allow-control`: the connection is refused and the error names the flag.
+* Target surface not open, or a `--tab` id that no longer exists: `E_TARGET_NOT_FOUND`.
+* From the release after 4.1.39, the refusal for a closed surface names a step that works on that browser. See the table in [`eval`](/docs/commands/eval#arguments-and-flags).
+* From the release after 4.1.39, an MV3 `start` or `preview` build whose manifest has no `scripting` permission refuses `--context content` and `--context page`. The message tells you to add `"scripting"` to `permissions`, or to use a dev session, which adds it. A `--tab` id that does not exist answers `E_TARGET_NOT_FOUND` on such a build too.
+* `--context background` is refused on every browser. On Chromium, the reason is that the service worker has no DOM. On the other browsers, it is that the background has no page to read. Inspect a content script or a page with `--tab`, or an open surface.
+* The target took longer than `--timeout`: `E_TIMEOUT`.
+
+Run [`doctor`](/docs/commands/doctor) when the same session refuses every verb and you want the first broken leg named.
+
+## Next steps
+
+* Run an expression in the page that you just inspected with [`eval`](/docs/commands/eval).
+* Stream the same session's logs continuously with [`logs`](/docs/commands/logs).
+* Read the wider debugging workflow in [Debugging](/docs/debugging).

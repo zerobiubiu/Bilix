@@ -1,0 +1,232 @@
+# Install command for managed browser runtimes
+Source: https://extension.js.org/docs/commands/install
+
+Add a managed browser runtime to the Extension.js cache for deterministic builds. Supports Chrome for Testing, Chromium, Firefox, and Edge.
+
+Use `install` to add a managed browser runtime into the Extension.js cache.
+
+This is most useful when you want a consistent browser binary for `dev`, `build`, `start`, or `preview`. It supports Chrome for Testing, Chromium, Firefox, and Edge.
+
+[Extension.js: extension install chrome](https://www.youtube-nocookie.com/embed/MlFYdIQkxkk?rel=0)
+
+## When to use `install`
+
+* You need a consistent, repeatable browser binary for continuous integration (CI), automation, or team-consistent local runs.
+* You want Chrome for Testing instead of relying on whatever Chrome version your system has installed.
+* You are setting up cross-browser testing with a managed Firefox, or with Edge.
+
+## Why Extension.js downloads a browser
+
+The run commands prefer a managed browser runtime over the browser that you use every day.
+
+* The managed binary is version-pinned. `dev`, CI runs, and teammates all launch the same build.
+* Chrome for Testing is built for automation. Recent branded Chrome builds (150+) can drop the `--load-extension` switch that loads your extension.
+* The managed runtime runs in an isolated profile. It never touches your personal browser, its profile, or its settings.
+
+You do not have to run `install` up front. When no usable binary exists for the requested target, the run commands print the exact install command.
+
+## Skip the managed download
+
+You can develop against a browser that is already installed, with no download:
+
+* Run a fork by name: `extension dev --browser=brave` locates the installed Brave for you. See [Running other browsers](/docs/browsers/running-other-browsers).
+* Pin any binary: pass `--chromium-binary <path>` or `--gecko-binary <path>` to `dev`, `start`, or `preview`. The pin overrides every locator.
+* Set a binary variable such as `FIREFOX_BINARY`. See [Which binary runs](#which-binary-runs).
+* Requested `edge` launches the Edge that is installed on your system.
+* Requested `chrome` refuses a branded system Chrome and asks for Chrome for Testing instead.
+* To run branded Chrome anyway, pin it with `--chromium-binary`. From 4.4.3, a pinned branded Chrome opens the welcome page and loads the developer tools companion and the theme, like the managed browser.
+
+### Edge installs on your system
+
+`extension install edge` runs `playwright install msedge`, which installs Microsoft Edge on your system. The Extension.js cache holds no pinned copy of Edge. `--browser=edge` finds the system Edge on its own, so you can skip the command when Edge is already installed.
+
+On Linux, that install needs sudo rights: an interactive session, a root process, or `sudo` that asks for no password, as on most CI runners. When the install fails and a system Edge exists, the installer reports the system binary and succeeds with it.
+
+From 4.2.0, when the Edge that `install` finds sits in a place that the run commands do not search, the message prints its path and asks you to pass that path with `--chromium-binary`.
+
+## Which binary runs
+
+From the release after 4.1.39, `dev`, `start`, and `preview` choose the binary in one order for every browser:
+
+1. The flag, `--chromium-binary` or `--gecko-binary`.
+2. The environment variable of the browser.
+3. The managed binary from `extension install`.
+4. The system install.
+
+| Browser | Variables, in the order that they are read |
+| - | - |
+| `chrome` | `CHROME_FOR_TESTING_PATH`, `CHROMIUM_BINARY`, `CHROME_BINARY` |
+| `chromium` | `CHROMIUM_BINARY` |
+| `edge` | `EDGE_BINARY` |
+| `firefox` | `FIREFOX_BINARY` |
+
+A variable that names a missing path, or a file that cannot run, fails the launch with `E_BROWSER_BINARY_INVALID`. A bad variable is never skipped.
+
+The identity card says which step answered. `(pinned with FIREFOX_BINARY)` names the flag or the variable, and `(system install)` marks a browser from your system. A managed binary gets no note. `ready.json` carries the same fact in `binaryProvenance` and `binaryPinnedBy`.
+
+For Firefox, the managed step prefers a stable build over a nightly that sits in the same cache. When a nightly runs, the card says `Firefox Nightly`.
+
+Requested `chrome` still refuses a branded system Chrome. A variable that names branded Chrome is not taken, and the run continues with the managed binary. See [How the binary is chosen](/docs/browsers/browsers-available#how-the-binary-is-chosen).
+
+## Canonical usage
+
+For a single browser, use the positional form:
+
+```bash npm theme={null}
+extension install <browser>
+```
+
+```bash pnpm theme={null}
+extension install <browser>
+```
+
+```bash yarn theme={null}
+extension install <browser>
+```
+
+```bash bun theme={null}
+extension install <browser>
+```
+
+```bash deno theme={null}
+# Needs Node.js on PATH: the download runs through npx.
+extension install <browser>
+```
+
+Use `--browser` only when you need multiple targets, browser families, or `all`.
+
+## Install command capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Managed browser cache | Stable install location under the Extension.js browser cache |
+| Repeatable runtime | Consistent binaries for repeatable local runs and automation |
+| Cross-browser setup | One command flow for Chrome, Chromium, Edge, and Firefox |
+| Path discovery | `--where` reveals the resolved cache root or browser-specific install path |
+
+## Usage
+
+```bash npm theme={null}
+extension install [browser-name] [options]
+```
+
+```bash pnpm theme={null}
+extension install [browser-name] [options]
+```
+
+```bash yarn theme={null}
+extension install [browser-name] [options]
+```
+
+```bash bun theme={null}
+extension install [browser-name] [options]
+```
+
+```bash deno theme={null}
+# Needs Node.js on PATH: the download runs through npx.
+extension install [browser-name] [options]
+```
+
+## Arguments and flags
+
+| Flag / argument | What it does | Default |
+| - | - | - |
+| `[browser-name]` | Install a single browser target such as `chrome`, `chromium`, `edge`, or `firefox` | `chromium` |
+| `--browser <chrome\|chromium\|edge\|firefox\|chromium-based\|gecko-based\|firefox-based\|all>` | Override the positional browser name and support multi-target installs | unset |
+| `--where` | Print the resolved managed cache root, or browser-specific install path | disabled |
+| `--output <pretty\|json>` | Result format. `json` prints a schema-1 envelope on stdout | `pretty` |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | From 4.4.3. How much the command prints. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+### What `all` means here
+
+`extension install --browser all` installs `chrome`, `chromium`, `edge`, and `firefox`. This differs from `--browser all` on the run commands, which expands to `chrome`, `edge`, and `firefox` only. The install set also covers Chromium because it is the default launch target for `dev` and `start`.
+
+## Machine output with `--output json`
+
+`--output json` prints one schema-1 envelope on stdout:
+
+* A successful install prints a `status: "installed"` frame with the installed browsers in `value.browsers`.
+* `--where` prints a `status: "located"` frame with the resolved paths in `value.paths`.
+* A failed download prints `ok: false` with `error.code: "E_BROWSER_DOWNLOAD"` before the process exits `1`.
+* A download that finishes without leaving a usable browser binary fails the same way. See [Behavior notes](#behavior-notes).
+* From the release after 4.1.41, a missing package runner fails with `E_BROWSER_INSTALLER_NOT_FOUND` instead.
+* From the release after 4.2.0, a package runner that is there but does not start fails with `E_BROWSER_DOWNLOAD`. The message names the runner and the system error code, and says that nothing was downloaded.
+* From the release after 4.2.0, an install fault of no known kind fails with `E_INTERNAL`. The hint asks you to run the install again, and to report the message when it fails the same way.
+
+From 4.2.0, these failures carry their own codes:
+
+| Code | When |
+| - | - |
+| `E_BROWSER_INSTALL_TIMEOUT` | The installer was still running at the install timeout, so `install` stopped it. |
+| `E_BROWSER_INSTALL_BUSY` | Another install of the same browser held the lock for the whole wait. |
+| `E_BROWSER_CACHE_NOT_WRITABLE` | The cache root is a file, cannot be created, or cannot be written to. |
+| `E_BROWSER_FOLDER_FOREIGN` | The browser folder holds files that Extension.js did not put there, so nothing in it changed. |
+
+## Examples
+
+### Install Chrome for Testing
+
+```bash theme={null}
+extension install chrome
+```
+
+### Install multiple targets in one command
+
+```bash theme={null}
+extension install --browser chrome,firefox
+```
+
+### Show the managed install path for Chrome
+
+```bash theme={null}
+extension install chrome --where
+```
+
+## Cache locations
+
+By default, Extension.js stores managed browsers in a stable per-user cache:
+
+* macOS: `~/Library/Caches/extension.js/browsers`
+* Linux: `~/.cache/extension.js/browsers` or `$XDG_CACHE_HOME/extension.js/browsers`
+* Windows: `%LOCALAPPDATA%\extension.js\browsers`
+
+You can override the cache root with `EXT_BROWSERS_CACHE_DIR`.
+
+### What the cache holds
+
+Each browser gets its own folder under the cache root, but the layout inside differs by download engine:
+
+* `chrome`, `chromium`, and `firefox` come from `@puppeteer/browsers`. Expect its nested platform and version folders inside each browser directory.
+* `edge` is not in the cache. `playwright install msedge` installs Microsoft Edge on your system.
+* `safari` has no download. Safari ships with macOS and needs the full Xcode app for builds, so `extension install safari` refuses with an explanation.
+* Named forks such as Brave are never downloaded. Point at them with `--chromium-binary` or `--gecko-binary` instead.
+
+Use `--where` instead of hardcoding paths, because the nested layout can change with the download engines.
+
+### Project-local binaries
+
+Set `EXTENSIONJS_BINARIES_IN_DIST=1` to make the run commands resolve managed binaries under `dist/extension-js/binaries` inside the project instead of the shared per-user cache. This suits sandboxed or fully self-contained project setups.
+
+## Best practices
+
+* **Use `install` in CI** to pin a consistent browser binary instead of relying on whatever the runner provides.
+* **Prefer `chrome`** over `chromium` for Chrome for Testing: it matches stable Chrome behavior more closely.
+* **Use `--where`** to verify cache paths before scripting automation around managed browsers.
+* `install` keeps `chrome`, `chromium`, and `firefox` inside the Extension.js cache. It leaves system installs of those browsers alone.
+* `edge` is the exception. It installs Microsoft Edge on your system.
+
+## Behavior notes
+
+* `chrome` installs Chrome for Testing rather than relying on the system Google Chrome app.
+* `edge` may require an interactive session on Linux when `sudo` asks for a password.
+* `install` checks the destination before it reports success. When the installer exits cleanly but the folder holds no browser binary that is a non-empty executable file, as after an interrupted download, the command fails with `E_BROWSER_DOWNLOAD` and exits `1`. It removes the incomplete files, so the next `extension install` starts clean.
+* From 4.2.0, `EXTENSION_INSTALL_TIMEOUT_MS` sets how long the installer may run, 30 minutes by default. The value is a whole number of milliseconds. Any other value, such as `30s`, means the default.
+* From 4.2.0, one install of a browser runs at a time. An install holds a lock folder in the cache root, named after the browser, such as `.chrome.lock`. A second install of the same browser waits for it, up to the install timeout, and then fails with `E_BROWSER_INSTALL_BUSY`. The message names the lock folder to delete when no such install is running. A lock whose holder process is gone is taken over.
+* From 4.2.0, `install` writes a `.extension-install.json` marker into the browser folder before the download starts. A folder with the marker, or with only files that the download engines write, belongs to Extension.js. A marked folder that also holds a browser profile does not. `install` and `uninstall` remove nothing from a folder that does not belong to Extension.js.
+* On Deno, `install` needs Node.js on your `PATH`. The browser installer shells out to `npx`, or to the package manager that launched the CLI, to run the download engine, and `deno` has no such runner. Without Node.js the command fails at the download step. The other commands run on Deno alone.
+
+## Next steps
+
+* Remove managed browsers with [`uninstall`](/docs/commands/uninstall).
+* Use managed browsers with [`dev`](/docs/commands/dev) and [`start`](/docs/commands/start).
+* Learn about [Running other browsers](/docs/browsers/running-other-browsers) with custom binary paths.

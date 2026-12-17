@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "browser-extension": {
+      "commit": "c52c76535f0a47a8da082ef06ea165cc786a6aba",
+      "computedHash": "ac4e501a55ad1367788e6377e9bb1a40eae156bb13a002df6cdf0c6897bab28b",
+      "installMode": "copy",
+      "skillPath": "skills/browser-extension/SKILL.md",
+      "source": "extensiondev/skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,65 @@
+# Languages and frameworks guide
+Source: https://extension.js.org/docs/languages-and-frameworks/index
+
+See which languages and frameworks Extension.js supports including TypeScript, React, Vue, Svelte, Preact, Sass, Less, CSS Modules, and WebAssembly.
+
+Choose the right language and UI framework strategy for your extension surfaces, then use Extension.js defaults to keep setup minimal.
+
+## Choose by goal
+
+| Goal | Start here |
+| - | - |
+| Strong typing and safer refactors | [TypeScript](/docs/languages-and-frameworks/typescript) |
+| Rich UI components with large ecosystem | [React](/docs/languages-and-frameworks/react) |
+| Smaller React-like runtime | [Preact](/docs/languages-and-frameworks/preact) |
+| Vue single-file component workflow | [Vue.js](/docs/languages-and-frameworks/vue) |
+| Compiled components with minimal runtime | [Svelte](/docs/languages-and-frameworks/svelte) |
+| Modern module syntax | [ECMAScript modules](/docs/languages-and-frameworks/ecmascript-modules) |
+| Scoped styling by default | [CSS Modules](/docs/languages-and-frameworks/css-modules) |
+| Sass or Less styling workflows | [Sass](/docs/languages-and-frameworks/sass), [Less](/docs/languages-and-frameworks/less) |
+| Browser-safe Node compatibility decisions | [Node APIs in browser extensions](/docs/languages-and-frameworks/node) |
+| Performance-heavy wasm workloads | [WebAssembly](/docs/languages-and-frameworks/webassembly) |
+
+Extension.js detects and configures four UI frameworks: React, Preact, Vue, and Svelte. A project that depends on `solid-js` also compiles, through Solid's own compiler, but Solid has no template yet.
+
+## Solid
+
+From 4.5.0, a Solid project installs the two Babel presets that compile it. The build error names them when they are missing. Under Yarn Plug'n'Play, install `@babel/core` next to them.
+
+```bash npm theme={null}
+npm install solid-js
+npm install -D babel-preset-solid @babel/preset-typescript
+```
+
+```bash pnpm theme={null}
+pnpm add solid-js
+pnpm add -D babel-preset-solid @babel/preset-typescript
+```
+
+```bash yarn theme={null}
+yarn add solid-js
+yarn add -D babel-preset-solid @babel/preset-typescript
+```
+
+```bash bun theme={null}
+bun add solid-js
+bun add -d babel-preset-solid @babel/preset-typescript
+```
+
+```bash deno theme={null}
+deno add npm:solid-js
+deno add -D npm:babel-preset-solid npm:@babel/preset-typescript
+```
+
+## Suggested progression
+
+1. Choose language/runtime (`TypeScript`, `React`, `Preact`, `Vue`, or `Svelte`).
+2. Choose styling model (`CSS Modules`, `Sass`, or `Less`).
+3. Add build/runtime constraints (`Node APIs`, `WebAssembly`) only when needed.
+
+JSX pages compile for the framework the project installs: React, Preact, and Vue (through `vue/jsx-runtime`). Svelte components are not JSX and keep compiling through Svelte's own compiler. The parser follows the file extension: `.tsx` and `.jsx` files parse JSX, and a `.ts` file never does.
+
+## Next steps
+
+* Add ecosystem tooling in [Integrations](/docs/integrations/index).
+* Keep command usage clear in [Commands reference](/docs/commands/index).

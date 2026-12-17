@@ -1,0 +1,139 @@
+# Web Workers in a content script
+Source: https://extension.js.org/docs/implementation-guide/web-workers
+
+A content script cannot construct a Worker from an extension URL. See what Extension.js emits, why the browser refuses it, and which alternatives work.
+
+Move heavy work off the main thread of a page without freezing it.
+
+Extension.js compiles `new Worker(new URL("./worker.js", import.meta.url))` through the bundler default for a web target. The call emits a separate worker chunk at the root of `dist/<browser>/`, and the compiled call points at that chunk through `chrome.runtime.getURL()`. That part works.
+
+The browser is what refuses. A worker script has to come from the same origin as the document that creates it. The document behind a content script is the host page, so both forms below fail.
+
+## What a content script actually gets
+
+This content script compiles cleanly and fails at runtime:
+
+```js theme={null}
+// Both calls throw in a content script.
+const bundled = new Worker(new URL("./worker.js", import.meta.url));
+const staticFile = new Worker(chrome.runtime.getURL("worker-static.js"));
+```
+
+On `https://example.com`, Chromium reports:
+
+```text theme={null}
+SecurityError: Failed to construct 'Worker': Script at
+'chrome-extension://<id>/496.js' cannot be accessed from origin
+'https://example.com'.
+```
+
+Adding the file to `web_accessible_resources` does not lift the restriction. It controls whether the page may load the file, not whether the file may become a worker for a foreign origin.
+
+> [!NOTE]
+>
+> This was measured on Chromium with a content script on a public page. Firefox
+> and Safari were not measured, so treat the errors above as Chromium behavior.
+
+## Run the worker from a page that the extension owns
+
+A popup, an options page, a side panel, and an offscreen document all load from the `chrome-extension://` origin. A worker created there is same-origin, so both forms work with no extra setup:
+
+```js theme={null}
+// In an extension page, not a content script.
+const bundled = new Worker(new URL("./worker.js", import.meta.url));
+
+bundled.onmessage = (event) => console.log(event.data);
+bundled.postMessage("hello");
+```
+
+This is the route to prefer. Keep the content script thin, send the input to your background service worker or to an offscreen document, and let the worker run there. See [Offscreen documents](/docs/implementation-guide/offscreen-documents) for a page that runs without any visible surface, and [Message passing](/docs/implementation-guide/messaging) for the round trip.
+
+## The blob workaround, and its two conditions
+
+When the work has to stay in the page, fetch the worker source and construct the worker from a blob URL. A blob inherits the page origin, so the browser accepts it:
+
+```js theme={null}
+const url = chrome.runtime.getURL("worker-static.js");
+const response = await fetch(url);
+const source = await response.text();
+const blob = new Blob([source], {type: "text/javascript"});
+const worker = new Worker(URL.createObjectURL(blob));
+```
+
+Two conditions decide whether that succeeds.
+
+**The file has to be web accessible.** `extension build` does not add the worker chunk to `web_accessible_resources`, so declare the file yourself in `manifest.json`:
+
+```json theme={null}
+{
+  "web_accessible_resources": [
+    {
+      "resources": ["worker-static.js"],
+      "matches": ["https://example.com/*"]
+    }
+  ]
+}
+```
+
+Without that entry the `fetch` fails with `TypeError: Failed to fetch`, and the request shows as `chrome-extension://invalid/`.
+
+**The host page CSP has to allow blob workers.** A page that sends `worker-src 'self'` blocks the blob, and the failure is quiet. The constructor returns normally, then the worker fails through `onerror` with an empty message:
+
+```text theme={null}
+Creating a worker from 'blob:...' violates the following Content Security
+Policy directive: "worker-src 'self'". The action has been blocked.
+```
+
+A `try`/`catch` around `new Worker` never sees it. Attach an `onerror` handler and treat it as the real failure signal.
+
+## Choosing between the three
+
+* An extension page needs no setup, and both forms work there.
+* A content script with a blob needs a manifest entry and a permissive page CSP.
+* A content script with an extension URL is refused, and nothing changes that.
+
+## What the build warns about
+
+From 4.1.21, the build scans every content script and injected script for a worker that starts from an extension URL. A `new Worker(new URL("./worker.js", import.meta.url))` in either surface prints this warning, and the build goes on:
+
+```plaintext theme={null}
+content_scripts/content-0.js starts a worker from an extension URL, which the browser refuses in a content script.
+SCRIPT content_scripts/content-0.js
+The worker file ships, but a worker script must be same-origin with the document that starts it, and this document is the page, so the worker never runs. Chromium throws a SecurityError and Firefox fires an error event on the worker.
+- Fetch the worker file first and start the worker from a blob: new Worker(URL.createObjectURL(new Blob([await (await fetch(chrome.runtime.getURL('worker.js'))).text()])))
+- Or start the worker from an extension page, where the document is the extension and this spelling works as written.
+```
+
+An injected script gets the same warning with `in an injected script` in the first line. The one-line recipe in the warning is the [blob workaround above](#the-blob-workaround-and-its-two-conditions), and it keeps the same two conditions: the worker file must be web accessible, and the host page CSP must allow blob workers. Prefer the extension page route when the work does not have to stay in the page.
+
+## Worker file names in a production build
+
+From 4.4.2, a production build names a worker file after the file that your code starts. `new Worker(new URL("./sqlite-worker.js", import.meta.url))` emits a file such as `sqlite-worker.da2b9732.js`. The same project built in another folder gets the same names.
+
+## Workers from a URL known at run time
+
+From 4.4.2, a `new Worker(new URL(url, import.meta.url))` whose `url` is known only at run time stays as written. The browser builds the URL when the code runs. This applies to your code and to packages. For example, `@ffmpeg/ffmpeg` starts the worker that you pass as `classWorkerURL` this way. Releases up to 4.4.1 compiled the call into one that always threw "Cannot find module".
+
+To give a package the URL of a worker file, import that file with `?url`:
+
+```js theme={null}
+import classWorkerURL from "@ffmpeg/ffmpeg/worker?url";
+```
+
+From 4.4.2, `?url` also works on the name of a package that has an `exports` map, as in `import url from "pkg?url"`.
+
+## A module imported with `?url`
+
+A `?url` import ships one file as it is, under a hashed name in `assets/`. From 4.4.2, when that file is a JavaScript module, the build also ships the files that it imports by a relative path. It places them beside the hashed copy, at the same relative paths, and follows their imports too. An import made in a call, such as `import("./core.js")`, does not ship, because the module can run without it.
+
+When the build cannot ship an import, it warns and names that import. This happens when the file is not on disk, or when the path climbs above the extension root. The module then fails to load at runtime.
+
+The build stops when two `?url` modules import different files that would ship under the same name. One module would otherwise run the other module's file.
+
+For both cases, copy the folder of the module into `public/`, for example as `public/vendor/`. Then load the module with `chrome.runtime.getURL("vendor/<module>")`. Files in `public/` keep their names and places.
+
+## Next steps
+
+* Read [Offscreen documents](/docs/implementation-guide/offscreen-documents) for background work without a visible page.
+* Read [Web accessible resources](/docs/implementation-guide/web-accessible-resources) for the manifest entry.
+* Read [Content scripts](/docs/implementation-guide/content-scripts) for what else the page origin limits.

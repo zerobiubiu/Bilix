@@ -1,0 +1,312 @@
+# Cross-browser extension development
+Source: https://extension.js.org/docs/features/cross-browser-compatibility
+
+Ship one extension to Chrome, Edge, Firefox, and Safari from one project. Extension.js handles browser-specific manifest fields and per-browser build output.
+
+Extension.js handles browser-specific setup during development and build. You
+produce runtime-correct outputs for Chromium, Gecko (Firefox engine), and Safari
+targets from one project.
+
+## Cross-browser extension development
+
+Cross-browser extension development means writing one extension that ships to Chrome, Edge, Firefox, and Safari without forking the codebase. Extension.js compiles a single project into per-browser artifacts (`dist/chrome`, `dist/edge`, `dist/firefox`, `dist/safari`) and filters the manifest for the active target. The reload loop, runtime APIs, and packaging all match the browser you are debugging.
+
+Use one `manifest.json` and target specific browsers or custom binaries. Enable the polyfill when you need `browser.*` in Chromium browsers older than version 148.
+
+## Chrome and Firefox extension compatibility
+
+Chrome and Firefox extensions share most of the WebExtensions surface but differ in three places that matter every day:
+
+* **Background scripts:** Chrome (Manifest V3) requires `background.service_worker`. Firefox uses `background.scripts` with non-persistent event pages. Extension.js translates between the two shapes in both directions, so either spelling works from one manifest.
+* **Runtime API namespace:** Firefox supports `browser.*` natively. Chromium supports `chrome.*` on every version, and `browser.*` from version 148 (152 when the extension declares a `devtools_page`). Pass `--polyfill` to bridge the gap on older Chromium versions.
+* **Permissions and content security policy (CSP):** Browsers evaluate some `permissions` and `host_permissions` entries differently. Keep browser-specific values behind prefixed manifest keys instead of feature-detecting at runtime.
+
+## Browser-specific manifest fields
+
+Browser-specific manifest fields are how Extension.js keeps a single `manifest.json` working across browsers. At compile time, Extension.js filters prefixed keys (`chromium:`, `chrome:`, `edge:`, `firefox:`, `gecko:`, `safari:`) to the active target. `chromium:` reaches every Chromium-family browser, while `chrome:` and `edge:` reach only that browser. Unprefixed keys apply everywhere. See [Browser-specific manifest fields](/docs/features/browser-specific-fields) for the full prefix list.
+
+## Template examples
+
+### `action`
+
+![action template screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/action/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=5e4f6a24e0d133524a58b78e0a1d7585)
+
+Try cross-browser compatibility with an action popup that runs in Chrome, Firefox, and Edge.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=action
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=action
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=action
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=action
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=action
+```
+
+Repository: [extension-js/templates/action](https://github.com/extension-js/templates/tree/main/examples/action)
+
+## How it works
+
+### 1) Choose a browser target
+
+Choose where you want to run your extension.
+
+Use `--browser` for common targets, or pass a custom browser binary.
+
+```bash npm theme={null}
+npx extension@latest dev --browser firefox
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest dev --browser firefox
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest dev --browser firefox
+```
+
+```bash bun theme={null}
+bunx extension@latest dev --browser firefox
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest dev --browser firefox
+```
+
+```bash npm theme={null}
+npx extension@latest dev --chromium-binary /Applications/Brave\\ Browser.app/Contents/MacOS/Brave\\ Browser
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest dev --chromium-binary /Applications/Brave\\ Browser.app/Contents/MacOS/Brave\\ Browser
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest dev --chromium-binary /Applications/Brave\\ Browser.app/Contents/MacOS/Brave\\ Browser
+```
+
+```bash bun theme={null}
+bunx extension@latest dev --chromium-binary /Applications/Brave\\ Browser.app/Contents/MacOS/Brave\\ Browser
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest dev --chromium-binary /Applications/Brave\\ Browser.app/Contents/MacOS/Brave\\ Browser
+```
+
+Use a binary path that matches your OS:
+
+* **macOS**: `/Applications/Brave Browser.app/Contents/MacOS/Brave Browser`
+* **Linux**: `/usr/bin/brave-browser` (or another Chromium-based browser binary)
+* **Windows**: `"C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe"`
+
+On macOS, `--browser safari` converts the extension and builds a Safari app through Xcode. See [Building Safari extensions](/docs/browsers/safari).
+
+In 4.3.0, a binary flag does not choose the browser. The run uses `--browser`, then the browser in your config file, then `chromium`. A binary flag for the other engine is ignored.
+
+From the release after 4.3.0, a binary flag with no `--browser` chooses its engine:
+
+* `--chromium-binary` alone keeps the browser name `chromium`.
+* `--gecko-binary` alone runs as `gecko-based`.
+
+Beside a `--browser` of the other engine, a binary flag fails with `E_INVALID_OPTION` before any work. See [Run a custom binary](/docs/browsers/running-other-browsers#run-a-custom-binary).
+
+### 2) Compile with browser-specific manifest filtering
+
+During compilation, Extension.js includes only the manifest fields for your selected browser.
+
+For example:
+
+```json theme={null}
+{
+  "chromium:background": {
+    "service_worker": "sw.js"
+  },
+  "firefox:background": {
+    "scripts": ["sw.js"]
+  }
+}
+```
+
+For Chromium-family targets, Extension.js uses `chromium:` for the whole family, and `chrome:` or `edge:` for one browser.\
+For Firefox-family targets, Extension.js uses `firefox:` and `gecko:`.\
+For Safari targets, `safari:` and `webkit:` win over the `chromium:` keys that Safari inherits.
+
+> [!NOTE]
+>
+> See [Browser-specific manifest fields](/docs/features/browser-specific-fields)
+> for full details on prefixed manifest fields.
+
+#### Background translation is bidirectional
+
+You do not need prefixed background keys for the common case. Extension.js translates a plain MV3 `background` in both directions:
+
+* A Gecko build that finds `background.service_worker` and no `background.scripts` repoints the background at the emitted bundle through `scripts`. It drops `service_worker` and `type`, which Firefox rejects.
+* A Chromium MV3 build that finds `background.scripts` fills `service_worker` from the first script when no worker is set.
+
+In the Chromium direction, `scripts` is always removed from the output. Chromium MV3 never starts `background.scripts`. With no `service_worker` beside it, Chrome 151 loads the extension, shows no error, and runs no background.
+
+#### Firefox builds drop permissions that Firefox rejects
+
+From the release after 4.1.39, a Gecko build removes the permission strings that Firefox rejects from `permissions` and `optional_permissions`, for example `sidePanel`, `debugger`, and `offscreen`. The build prints a warning that lists each one. Those strings grant nothing on Firefox, so the extension loses nothing that it could have run. Declare a Firefox-only replacement with the `firefox:` prefix if you have one.
+
+The build keeps `incognito: "split"` as declared and says so. Firefox has no split mode and reads the value as `"not_allowed"`, so the extension never runs in private windows. Set `firefox:incognito` to `"spanning"` or `"not_allowed"` to choose.
+
+#### Each build repairs the keys that its browser refuses
+
+Some manifest keys load in one browser and make another browser refuse the whole extension. A build repairs the emitted manifest for its own target and names each repair. Your source `manifest.json` stays as written.
+
+* **`options_ui.chrome_style`**: a Chromium build under Manifest V3 removes the key. Chrome refuses the extension over it, whatever its value. Firefox and Safari builds keep it, and so does a Manifest V2 build.
+* **Icon size keys**: Chrome and Firefox builds remove each size key that the engine refuses. This covers `icons` and the `default_icon` of `action`, `browser_action`, and `page_action`. Both engines take only a whole pixel size such as `"48"`, so `"48.5"`, `"big"`, and `"0"` go. Firefox also refuses a leading zero such as `"016"`, so only a Firefox build removes that key. A Safari build keeps every key.
+* **Empty `background.scripts`**: a Firefox build removes an empty list. Firefox starts an empty background page for it, where Chrome and Safari start none. When nothing else names a background, the `background` key goes too.
+* **`web_accessible_resources` pattern with `../`**: the pattern stays in the manifest, the build copies no file for it, and a warning names the path to write instead. Chrome and Firefox expose no file for such a pattern. Write it from the extension root, for example `assets/*`.
+* **`trial_tokens` and `background.async_listener_registration`**: both keys pass through unchanged on every target.
+
+Each removed key prints a repair line that names the engine:
+
+```plaintext theme={null}
+Repaired the icons.48.5 field, which Firefox refuses to load the extension over.
+REASON removed "48.5": "images/icon.png", Firefox takes only a whole pixel size such as "48" as the key and refuses the whole extension over any other
+Fix the field in your manifest.json file.
+```
+
+### 3) Output per browser target
+
+Extension.js writes each target to its own build folder:
+
+* `dist/chrome`
+* `dist/edge`
+* `dist/firefox`
+* `dist/chromium` (the default target)
+* `dist/chromium-based` (custom Chromium engines)
+* `dist/gecko-based` (custom Gecko engines)
+* `dist/safari` (Safari, with the generated Xcode project in `dist/safari-xcode`)
+
+This keeps your builds organized and easier to ship in CI.
+
+### 4) Optional `browser.*` polyfill for Chromium targets
+
+Chromium 148 and later expose every extension API under `browser` as well as `chrome`, so `browser.*` code runs there without a polyfill. An extension that declares a `devtools_page` gets the native `browser` namespace only from Chromium 152. The Chromium version decides this, not the Chrome brand, so the same numbers apply to Edge and other Chromium browsers.
+
+The polyfill is off by default in `dev`, `start`, and `build`. To opt in, pass `--polyfill` or set `commands.<command>.polyfill` to `true` in `extension.config.js`.
+
+You still need the polyfill when your users run a Chromium browser older than 148, or older than 152 with a `devtools_page`. If you do not support those versions, set `"minimum_chrome_version": "148"` in the manifest (`"152"` with a `devtools_page`) and build without the polyfill.
+
+> [!WARNING]
+>
+> On Chromium below 152, an extension that declares a `devtools_page` has no
+> `browser` object in any of its scripts. That covers the background, the
+> pages, and the content scripts as well as the DevTools page. Enable the
+> polyfill or call `chrome.*` in such an extension.
+
+If your code uses `browser.*` and you support those older versions, enable `--polyfill` for Chromium-family targets:
+
+```bash npm theme={null}
+npx extension@latest build --browser chrome --polyfill
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest build --browser chrome --polyfill
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest build --browser chrome --polyfill
+```
+
+```bash bun theme={null}
+bunx extension@latest build --browser chrome --polyfill
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest build --browser chrome --polyfill
+```
+
+When enabled, Extension.js uses `webextension-polyfill` (Mozilla's `browser.*` compatibility library) for Chromium targets only. Firefox and Safari ship `browser.*` natively.\
+Extension.js skips this step for Firefox because Firefox already supports `browser.*` natively.
+
+The polyfill module resolves from your project first, then from the bundled Extension.js dependency. Package managers may hoist `webextension-polyfill` to your project root, and a copy you installed yourself wins over the bundled one. When no copy resolves at all, the build prints a warning and continues without the polyfill instead of failing.
+
+From the release after 4.1.41, the polyfill stays out of code that runs without the extension API. That covers `MAIN` world content scripts and sandboxed pages. It also covers scripts that your code registers or injects into the `MAIN` world with `chrome.scripting`. In those files, `browser` is the page's own global. Earlier releases bundled the polyfill there too, where it throws when it loads.
+
+When a script reads `browser.*` with the polyfill off, and the manifest still lets an older Chromium in, the build prints one warning:
+
+```plaintext theme={null}
+background.ts:3 uses browser.*, which chrome has natively only from Chromium 148. The cross-browser polyfill is off, the default for every command, and manifest.json sets no minimum_chrome_version, so a chrome older than 148 can install this extension, where this code may throw "browser is not defined". Set minimum_chrome_version to "148" in manifest.json if older versions are out of scope, run extension build with --polyfill, set commands.build.polyfill to true in extension.config.js, guard the read with a typeof browser check or a branch on import.meta.env.EXTENSION_PUBLIC_BROWSER, or call chrome.* instead.
+```
+
+A `dev` session prints that warning only for an extension that declares a `devtools_page`.
+
+#### Upgrade note
+
+Earlier releases turned the polyfill on by default in `dev` and `start`. If your code reads `browser.*` and you support a Chromium browser older than 148, add `--polyfill` to those commands. You can also set `commands.dev.polyfill` and `commands.start.polyfill` to `true`.
+
+An extension that declares a `devtools_page` needs the same change until its users run Chromium 152 or later, because the browser that `dev` launches can still be below 152. `build` already left the polyfill off, so its output does not change.
+
+## Build warnings for browser differences
+
+Some code works in one browser and fails in another with no error at build time. The build warns about three such cases. Each warning leaves the output unchanged, and the build continues.
+
+### Content script matches are not host access on Chrome
+
+Firefox reads the `matches` of a content script as host access, and Chrome does not. A Chromium build of a Manifest V3 extension warns when all three conditions hold:
+
+* The manifest declares `scripting`, `cookies`, or `webRequest`.
+* The manifest has content scripts.
+* The manifest names no host permission.
+
+```plaintext theme={null}
+manifest.json declares "scripting", "cookies", "webRequest" and no host permission, and Chromium takes none from content_scripts matches.
+MATCHES http://localhost/*
+The content script still runs on those pages, but on Chrome the permission reaches none of them: scripting.executeScript rejects, cookies.getAll comes back empty, webRequest events never fire. Firefox reads the same matches as host access, so this works on Firefox and not on Chrome.
+Add the hosts to host_permissions, or to chromium:host_permissions to keep them out of the other builds.
+```
+
+Add the hosts to `host_permissions`, or to `chromium:host_permissions`. The warning stays quiet when the manifest has any `host_permissions`, any `optional_host_permissions`, or `activeTab`. Firefox and Safari builds do not print it. A `dev` session prints it once, and a production build prints it on every run.
+
+On Chrome, `permissions.contains` lists the matched origin even without the host permission, so that call cannot detect the gap.
+
+### Six methods take no callback on Firefox
+
+Firefox takes these methods in promise form only and throws `Incorrect argument types` when a script passes a callback:
+
+* `action.setBadgeTextColor`
+* `action.getBadgeTextColor`
+* `action.isEnabled`
+* `action.openPopup`
+* `tabs.discard`
+* `tabs.ungroup`
+
+Chrome runs the callback for all six. A Firefox production build warns once per method in each file:
+
+```plaintext theme={null}
+background.js passes a callback to chrome.tabs.discard, which Firefox takes in promise form only.
+Firefox throws "Incorrect argument types for tabs.discard" on that call, where Chrome runs the callback.
+Drop the callback and await browser.tabs.discard, which returns a promise on Firefox.
+```
+
+Await the promise instead.
+
+### Rulesets that Chrome refuses
+
+A Chromium build warns about two `declarativeNetRequest` ruleset shapes that make Chrome refuse the whole extension. See [Rulesets that Chrome refuses](/docs/implementation-guide/json) for both.
+
+## Best practices
+
+* **Keep one codebase**: Put browser differences in prefixed manifest fields when possible.
+* **Build one target at a time**: Generate dedicated artifacts (`dist/<browser>`) for each browser in continuous integration (CI).
+* **Use `--polyfill` when needed**: `dev`, `start`, and `build` leave it off until you pass `--polyfill`. You need the polyfill only for a Chromium browser older than 148, or older than 152 with a `devtools_page`.
+* **Check API support early**: Use [MDN WebExtensions docs](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions) before relying on browser-specific APIs.
+
+## Next steps
+
+* Learn more about the [Browsers available](/docs/browsers/browsers-available).
+* Learn more about [Browser-specific manifest fields](/docs/features/browser-specific-fields).

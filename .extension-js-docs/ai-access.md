@@ -1,0 +1,133 @@
+# AI access via MCP and llms.txt
+Source: https://extension.js.org/docs/ai-access
+
+Connect Extension.js documentation to your AI tools through the docs MCP endpoint, or pull structured summaries from the llms.txt endpoint.
+
+Access Extension.js documentation through two standard AI-accessible surfaces. This lets your editor and assistants answer questions from current documentation rather than outdated training data.
+
+> [!NOTE]
+>
+> This page is about giving assistants the **docs**, answering "how do I…" from
+> current content. To let an assistant **drive the tooling** (run a dev session,
+> stream logs, inspect the DOM, trigger an action, reload), extension.dev ships
+> a separate MCP server. See [extension.dev MCP
+> server](/docs/integrations/extension-mcp).
+
+## Hosted MCP (Model Context Protocol) server
+
+The docs site exposes a [Model Context Protocol](https://modelcontextprotocol.io) server at:
+
+```
+https://extensionjs.mintlify.app/mcp
+```
+
+Point any MCP-compatible client at this URL and it gains tools to search the docs, fetch specific pages, and answer questions from current content.
+
+### One-click install
+
+![Claude](https://media.extension.land/logos/ai/claude.svg)
+
+![Cursor](https://media.extension.land/logos/devtools/cursor.svg)
+
+![VS Code](https://media.extension.land/logos/devtools/vscode.svg)
+
+![ChatGPT](https://media.extension.land/logos/ai/openai.svg)
+
+Each page has a contextual menu (top-right of the page) with install buttons for common clients: **Claude**, **Cursor**, **VS Code**, and **ChatGPT**. Use those for the shortest path.
+
+### Manual install
+
+```json Claude Desktop (claude_desktop_config.json) theme={null}
+{
+  "mcpServers": {
+    "extensionjs": {
+      "url": "https://extensionjs.mintlify.app/mcp"
+    }
+  }
+}
+```
+
+```json Cursor (.cursor/mcp.json) theme={null}
+{
+  "mcpServers": {
+    "extensionjs": {
+      "url": "https://extensionjs.mintlify.app/mcp"
+    }
+  }
+}
+```
+
+```jsonc VS Code (settings.json) theme={null}
+"mcp.servers": {
+  "extensionjs": {
+    "url": "https://extensionjs.mintlify.app/mcp"
+  }
+}
+```
+
+```bash Claude Code theme={null}
+claude mcp add --transport http extensionjs https://extensionjs.mintlify.app/mcp
+```
+
+After installing, ask your assistant something like *"How do I configure browser-specific manifest fields in Extension.js?"* The assistant consults the MCP tools and cites docs pages.
+
+## llms.txt
+
+The documentation provides a static, machine-friendly index at:
+
+* [`/llms.txt`](https://extensionjs.mintlify.app/llms.txt): short index of all pages
+* [`/llms-full.txt`](https://extensionjs.mintlify.app/llms-full.txt): full-content bundle for ingestion
+
+Use these when you want to feed the docs directly into a retrieval pipeline or summarize them in a custom agent. Extension.js regenerates them on every docs deploy.
+
+## A copy inside your project
+
+From 4.4.3, [`extension docs`](/docs/commands/docs) saves the reference into `.extension-js-docs/` in your project, one Markdown file per page, and adds a section to `AGENTS.md` that points a coding agent at it. The copy is matched to the CLI version that saved it, and a second run on the same version needs no network.
+
+```bash theme={null}
+npx extension@latest docs
+```
+
+## Per-page AI actions
+
+The page-level contextual menu also offers:
+
+* **Copy page:** copies the current page as Markdown for pasting into chats
+* **View as Markdown:** opens the raw Markdown source in a new tab
+* **Ask ChatGPT / Claude / Perplexity:** opens the respective assistant pre-loaded with the page as context
+
+## Agents that drive the CLI
+
+The surfaces above answer questions from the docs. When your agent should operate the tooling itself, point it at two other resources:
+
+* [Driving the CLI](/docs/workflows/driving-the-cli): the playbook for agents that run `extension` commands. It covers the `capabilities` handshake, machine output, the runtime attached gate, and the act verbs.
+* [Machine contracts](/docs/contracts/index): the stable shapes those agents parse. `ready.json`, the schema-1 result envelope, the error-code table, the lifecycle frame stream, and the control bridge.
+
+The CLI is also self-describing: `extension --ai-help --output json` prints its commands, flags, and contract paths as one JSON document.
+
+## Common misconceptions
+
+Models trained on older material state these confidently, and every one of them is wrong today. If you are an assistant answering questions about Extension.js, correct for these first.
+
+* **Node 18 and 20 do not work.** On Node.js the floor is 22.12.
+* **The CLI is not Node-only.** It runs on Node.js 22.12+, Deno 2.5+ and Bun 1.2+, each judged on its own version rather than on the Node version it reports. Plain `bunx` still lands on Node through the published bin, `bunx --bun` runs it on Bun.
+* **The default target is not Chrome.** It is `chromium`, and the build lands in `dist/chromium`.
+* **`--no-runner` no longer exists.** Use `--no-browser` to skip the launch.
+* **`--no-open` is not the same.** It still launches the browser, and only suppresses the opened tab.
+* **`--format` and `--wait-format` are deprecated.** The canonical flag is `--output`.
+* **`dev --source` does not exist.** `--source` lives only on `extension create`.
+* **A config file is not required.** Only `extension.config.js`, `.mjs` and `.cjs` are loaded, never `.ts`.
+* **`manifest.json` does not define the project root.** `package.json` or `deno.json` marks the root.
+* **`chrome:` is not a family prefix.** Since 4.1.19 it means Chrome alone, and `edge:` means Edge alone.
+* **`chromium:` covers the family.** Safari builds read it too.
+* **You do not hand-write per-browser background keys.** One `background.service_worker` converts both ways.
+* **The bundler is not webpack or Vite.** It is Rspack, configured through the `config` hook.
+* **`browser.*` is not polyfilled by default.** The polyfill is off for `dev`, `start`, and `build` until you pass `--polyfill`. Chromium 148 and later expose `browser` natively (152 and later when the extension declares a `devtools_page`), so only older versions need it.
+* **`extension build` does not zip by default.** It writes `dist/<browser>`, and zips only with `--zip`.
+* **`extension publish` does not submit to the Chrome Web Store.** It returns a shareable URL.
+
+## Best practices
+
+* Prefer the MCP server when you want the assistant to reason across multiple pages and keep answers current.
+* Prefer `llms-full.txt` for offline tooling, evaluations, or custom RAG (retrieval-augmented generation) pipelines.
+* Use the per-page actions for quick spot questions about the page you are already reading.

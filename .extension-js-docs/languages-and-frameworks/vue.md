@@ -1,0 +1,264 @@
+# Vue.js for browser extensions
+Source: https://extension.js.org/docs/languages-and-frameworks/vue
+
+Build extension UIs with Vue single-file components. Extension.js detects Vue from your dependencies and configures SFC compilation and aliases.
+
+Extension.js detects Vue from your dependencies. It configures single-file component (SFC) compilation, framework aliases, and dev-time update behavior automatically. Scoped styles, the Composition API, and `<script setup>` all work without extra bundler wiring.
+
+## When Vue is a good fit
+
+* You already ship production Vue apps.
+* You prefer Vue single-file component authoring with scoped styles and the Composition API.
+* You want extension UI surfaces that mirror existing Vue architecture.
+
+## Template examples
+
+### `new-vue`
+
+![Template screenshot](https://mintcdn.com/extensionjs/etcqPhDg4wwyPkcC/images/examples/newtab-vue/screenshot.png?fit=max\&auto=format\&n=etcqPhDg4wwyPkcC\&q=85\&s=549a11874b4cc84122936db96524d7ff)
+
+Build a Vue new-tab experience with SFC support from day one.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=newtab-vue
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=newtab-vue
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=newtab-vue
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=newtab-vue
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=newtab-vue
+```
+
+Repository: [`extension-js/templates/newtab-vue`](https://github.com/extension-js/templates/tree/main/examples/newtab-vue)
+
+### `content-vue`
+
+![Template screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/content-vue/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=828db99559e99c5ea991db16f7013769)
+
+Inject Vue components directly into web pages with a content-script setup.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=content-vue
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=content-vue
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=content-vue
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=content-vue
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=content-vue
+```
+
+Repository: [`extension-js/templates/content-vue`](https://github.com/extension-js/templates/tree/main/examples/content-vue)
+
+## Usage with an existing extension
+
+Add Vue to an existing extension with the steps below.
+
+### Installation
+
+Install the required dependencies:
+
+```bash npm theme={null}
+npm install vue
+```
+
+```bash pnpm theme={null}
+pnpm add vue
+```
+
+```bash yarn theme={null}
+yarn add vue
+```
+
+```bash bun theme={null}
+bun add vue
+```
+
+```bash deno theme={null}
+deno add npm:vue
+```
+
+Extension.js compiles `.vue` files with the compiler that your own `vue` brings, so `vue` is the only package to install. From 4.5.0, a Vue older than 3.2.13 also needs `@vue/compiler-sfc` at the same version, and the build error names the command that installs it.
+
+You do not need `vue-loader`. When your project lists it, Extension.js compiles with your copy. From 4.5.0, a copy that finds no `webpack`, which Yarn does not install for it, is left aside for the built-in loader.
+
+### Configuration
+
+Extension.js expects Vue components in `.vue` files. It configures the Vue loader, its plugin, and Vue-related define flags in the Rspack pipeline. JSX and TSX pages in a Vue project compile through `vue/jsx-runtime`.
+
+Extension.js compiles `.vue` files for Vue 3 only. From 4.4.5, a Vue 2 project that imports a `.vue` file stops with a message that names the installed Vue version and lists up to five of those files. The message also shows when a plugin that `extension.config.js` adds, such as `VuetifyLoaderPlugin`, would fail first. Upgrade to `vue@3`, or write the components as render functions.
+
+Options from a `vue.loader.js`, `vue.loader.mjs`, `vue.loader.ts`, or `vue.loader.mts` file at the project root merge over the Vue loader defaults. From the release after 4.2.0, a loader options file that throws while it loads stops the build with `E_CONFIG_LOAD`. The message names the file and the reason.
+
+## Development behavior
+
+When Extension.js detects Vue, it:
+
+* Enables `.vue` compilation in the framework plugin.
+* Applies Vue runtime aliases (for consistent runtime resolution).
+* Supports content script updates by remounting after relevant Vue SFC changes.
+
+From 4.5.0, a Vue component in an extension page keeps its state when you edit its template or styles in Chromium browsers.
+
+From 4.4.3, a `.vue` file in a project that does not install `vue` fails the build with "The vue package isn't installed in this project." and the command that installs it. Earlier releases failed with `JavaScript parse error: Unexpected token '<'`.
+
+### Troubleshooting
+
+* **Missing Vue compiler error:** Run the install command that the error prints, or upgrade `vue` to 3.2.13 or later.
+* **Prompt to restart after install:** Stop and rerun `extension dev` so Extension.js can load the newly installed loader/plugin.
+* **Unexpected `.vue` handling issues:** Verify `vue` is present in project dependencies so Extension.js detects Vue integration.
+
+## Usage examples
+
+### In a new tab extension
+
+To use Vue in a new tab extension, include your entry file in HTML:
+
+```html theme={null}
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>New Extension</title>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this extension.</noscript>
+    <div id="app"></div>
+  </body>
+  <script src="./main.ts"></script>
+</html>
+```
+
+```ts theme={null}
+import { createApp } from "vue";
+import App from "./App.vue";
+
+createApp(App).mount("#app");
+```
+
+```vue theme={null}
+<!-- App.vue -->
+<template>
+  <h1>Hello, Vue.js Extension!</h1>
+</template>
+
+<script setup lang="ts">
+// Component logic goes here.
+</script>
+
+<style scoped>
+h1 {
+  color: #42b983;
+}
+</style>
+```
+
+### In a `content_script` file
+
+For content scripts, mount a Vue app inside a shadow root, and load the stylesheet into that root:
+
+```ts theme={null}
+import { createApp } from "vue";
+import App from "./App.vue";
+
+export default function initial() {
+  const rootDiv = document.createElement("div");
+  rootDiv.setAttribute("data-extension-root", "true");
+  rootDiv.style.cssText = "all: initial !important";
+  document.body.appendChild(rootDiv);
+
+  const shadowRoot = rootDiv.attachShadow({ mode: "open" });
+  const styleElement = document.createElement("style");
+  shadowRoot.appendChild(styleElement);
+
+  fetchCSS().then((css) => (styleElement.textContent = css));
+
+  const container = document.createElement("div");
+  shadowRoot.appendChild(container);
+
+  const app = createApp(App);
+  app.mount(container);
+
+  return () => {
+    app.unmount();
+    rootDiv.remove();
+  };
+}
+
+async function fetchCSS() {
+  const cssUrl = new URL("./content.css", import.meta.url);
+  const response = await fetch(cssUrl);
+  const text = await response.text();
+  return response.ok ? text : Promise.reject(text);
+}
+```
+
+A plain `import "./content.css"` styles nothing in a content script. See [CSS, Sass, and Less](/docs/implementation-guide/css) for every route.
+
+From the release after 4.1.39, a component `<style>` block applies in a content script. That includes `<style scoped>`, `<style module>`, and `lang="scss"`. The styles land in the document, so they do not reach a shadow root. A `*.ce.vue` component gets its blocks as text in its `styles` option, which is how you place them in a shadow root.
+
+## Best practices
+
+* Keep UI entrypoints framework-first (`main.ts`, `App.vue`) and keep extension APIs in dedicated modules.
+* Use scoped styles in SFCs when possible to reduce style leaks in extension pages.
+* For large UIs, split components and shared composables to keep content scripts small.
+
+## Runtime build and the Options API
+
+From 4.1.19, a Vue project bundles the runtime-only build, `vue.runtime.esm-bundler.js`, the file that the `vue` package names as its `module` entry. Extension.js aliases `vue$`, `@vue/runtime-dom`, `@vue/runtime-core`, and `@vue/shared` to that build, so your app and any transpiled workspace dependency share one Vue instance. The full build ships the template compiler, which an extension CSP cannot run, and its `innerHTML` and `Function` calls fail the addons.mozilla.org store check.
+
+The runtime build has no template compiler, so templates must be precompiled. Single-file components give you that: `vue-loader` compiles each `<template>` at build time. In-DOM templates and string `template:` options are not supported. Vue warns in the console and renders nothing for such a component.
+
+To keep runtime compilation, alias `vue$` to the full build in `extension.config.js`:
+
+```js extension.config.js theme={null}
+export default {
+  config: (config) => {
+    config.resolve = config.resolve || {};
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      vue$: "vue/dist/vue.esm-bundler.js",
+    };
+    return config;
+  },
+};
+```
+
+That build compiles templates with `new Function`, which needs `unsafe-eval` in the extension CSP. Manifest V3 extension pages forbid it, so the alias only helps a Manifest V2 project.
+
+The Options API stays on in production. Extension.js sets `__VUE_OPTIONS_API__` to `true` in every mode, so a component written with `data()`, `methods`, or `computed` works in the shipped bundle. `__VUE_PROD_DEVTOOLS__` and hydration mismatch details are off in production.
+
+One more define applies to every bundle, for every framework. The free identifier `global` is defined as `globalThis`, and Rspack's own global helper is off. That helper falls back to `Function("return this")`, which fails the addons.mozilla.org store check, so no such shim reaches your bundle.
+
+## Next steps
+
+* Learn more about [TypeScript support](/docs/languages-and-frameworks/typescript).
+* Explore [Sass and Sass modules](/docs/languages-and-frameworks/sass).
+
+## Video walkthrough
+
+[Extension.js: Vue HMR](https://www.youtube-nocookie.com/embed/Jdf4wHl0s1I?rel=0)
+
+## See the template run
+
+[Extension.js: Content Vue template](https://www.youtube-nocookie.com/embed/LIfZxR-B2Nk?rel=0)

@@ -22,3 +22,18 @@ This is a browser extension built with [Extension.js](https://extension.js.org).
 - Never run the extension on a person's own browser profile: do not pass `--profile`, and leave the profile to Extension.js.
 - Never edit `dist/`. Change the source and build again.
 - `bunx extension docs` saves the Extension.js docs into the project. Online, start at https://extension.js.org/llms.txt.
+
+<!-- extension-js-docs:start -->
+## Extension.js docs
+
+This project builds a browser extension with Extension.js 4.5.0. Its docs are saved in `.extension-js-docs/`, and `.extension-js-docs/README.md` lists every page.
+Read the matching page before you change the manifest, `extension.config.js` or a build, dev or publish command.
+Run `extension docs` to refresh the folder after an upgrade.
+<!-- extension-js-docs:end -->
+
+## 项目工程约束
+
+- 包管理器固定为 Bun（`bun install` / `bun run` / `bunx`），不混用 npm、pnpm 或 yarn；Extension.js CLI 默认运行在 Node.js 22.12+ 上，不强制使用 `--bun`。
+- 若需要 `extension.config`，文件名必须为 `.js` / `.mjs` / `.cjs`，绝不能使用 `.ts`。
+- 通过 CLI 驱动自动化或运行态调试前，先执行 `bunx extension@latest capabilities` 校验当前能力契约。
+- 每次代码变更后必须通过 `bun run build` 与 `bun run typecheck` 两项校验。

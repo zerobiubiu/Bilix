@@ -1,0 +1,438 @@
+# Build command for production extensions
+Source: https://extension.js.org/docs/commands/build
+
+Create production-ready extension artifacts for Chrome, Edge, Firefox, or Safari with the Extension.js build command. Supports multi-browser and zip output.
+
+Create production extension artifacts for one or more browser targets.
+
+`build` compiles your extension in production mode and writes output to `dist/<browser>`.
+
+For monorepo/submodule projects, see [Environment variables](/docs/features/environment-variables#how-it-works) for configuration-time env resolution (project root first, then workspace-root fallback).
+
+## When to use `build`
+
+* Preparing extension packages for Chrome Web Store, Edge Add-ons, or Firefox Add-ons.
+* Running continuous integration (CI) jobs that produce repeatable production artifacts.
+* Validating production bundle output and browser-target differences before submission.
+
+## Build command capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Production compilation | Generate optimized extension artifacts per target |
+| Multi-target output | Build multiple browser targets in one command |
+| Packaging support | Create distribution zip artifacts with optional source bundle |
+| CI-friendly behavior | Keep build outputs and naming predictable in automation |
+
+## Usage
+
+```bash npm theme={null}
+extension build [project-path] [options]
+```
+
+```bash pnpm theme={null}
+extension build [project-path] [options]
+```
+
+```bash yarn theme={null}
+extension build [project-path] [options]
+```
+
+```bash bun theme={null}
+extension build [project-path] [options]
+```
+
+```bash deno theme={null}
+extension build [project-path] [options]
+```
+
+## Build output
+
+After running `build`, Extension.js generates optimized files for the selected browser targets. Output goes to `dist/` with one subfolder per target. Each folder contains bundled JavaScript, CSS, HTML, and required runtime assets.
+
+> [!NOTE]
+>
+> For TypeScript projects, `build` also regenerates the `extension-env.d.ts`
+> ambient type declarations (the same file [`dev`](/docs/commands/dev) writes),
+> so a CI `tsc --noEmit` stays clean whether or not you ran `dev` first.
+> JavaScript-only projects skip this step.
+
+**Example output structure:**
+
+```plaintext theme={null}
+dist/
+├── chrome/
+│   ├── manifest.json
+│   ├── background/service_worker.js
+│   ├── content_scripts/content-0.js
+├── edge/
+│   ├── manifest.json
+│   ├── background/service_worker.js
+│   ├── content_scripts/content-0.js
+```
+
+From the release after 4.1.41, a project reached through a symbolic link builds the same bytes as its real path. Printed paths keep the path that you typed, and `ready.json` records the real path.
+
+## Building beside a dev session
+
+`extension dev` and `extension build` both write `dist/<browser>`. When a dev session is running for the same browser, a build into that folder is refused with `E_DEV_SESSION_DIST_SHARED`, and nothing is written. The message names the session's process id and points to `--out-dir`.
+
+To test or package a production build while the dev window stays open, pass `--out-dir`. The build writes `<path>/<browser>` and puts its zips in `<path>/`:
+
+```bash theme={null}
+npx extension@latest build --out-dir build --zip
+```
+
+That writes `build/chrome` and `build/<name>-<version>-chrome.zip`, and `dist/chrome` stays as the dev session left it. The same setting goes in `extension.config.js` as `commands.build.outDir`.
+
+A dev session that starts after a build replaces the production build in `dist/<browser>`. Run `extension build` again before you zip or upload that folder by hand, or [send the dev output elsewhere](/docs/commands/dev#keep-a-production-build-beside-dev).
+
+## Browser target matrix
+
+| Target style | Examples | Notes |
+| - | - | - |
+| Named targets | `chromium`, `chrome`, `edge`, `firefox`, `safari` | Build one specific browser target |
+| Engine targets | `chromium-based`, `gecko-based`, `firefox-based` | Family-generic artifacts. See [below](#what-engine-targets-mean-for-build) |
+| Multi-target | `chrome,firefox` | Comma-separated targets |
+
+### What engine targets mean for `build`
+
+`build` never launches a browser, so engine targets don't point at a binary here, but they still produce a distinct artifact, not a renamed copy of a named-target build:
+
+* **Own output folder.** `--browser=chromium-based` writes to `dist/chromium-based`, the same folder `dev`, `preview`, and `start` use for that target, so a project developed against a custom Chromium binary builds to matching paths.
+* **Own env resolution.** `.env.chromium-based` and `.env.chromium-based.production` win over the family's `.env.chromium`/`.env.chrome`/`.env.edge`, and bundled code sees `EXTENSION_BROWSER === "chromium-based"`, so code and config can branch on "generic Chromium" vs a specific store build.
+* **Own manifest prefix.** `chromium-based:` keys in `manifest.json` resolve as the most-specific match for this target, on top of the family-wide `chromium:` keys. `chrome:` and `edge:` keys do not apply.
+
+`gecko-based` works the same way relative to `firefox`. No browser binary is required, and `--chromium-binary`/`--gecko-binary` only matter for commands that launch a browser.
+
+## Arguments and flags
+
+| Flag | Alias | What it does | Default |
+| - | - | - | - |
+| `[path]` | - | Builds a local extension project. | `process.cwd()` |
+| `--browser <browser>` | - | Browser/engine target (`chromium`, `chrome`, `edge`, `firefox`, `safari`, engine aliases, or comma-separated values). | `commands.build.browser`, else `chromium` |
+| `--polyfill [boolean]` | - | Enables `browser.*` API compatibility polyfill for Chromium targets. | `false` |
+| `--no-polyfill` | - | Disables the cross-browser polyfill. | polyfill disabled |
+| `--zip [boolean]` | - | Creates a packaged zip artifact in any mode. | `false` |
+| `--zip-source [boolean]` | - | Includes source files in zip output. | `false` |
+| `--zip-source-include <globs>` | - | From 4.4.3. Comma-separated globs, read from the project folder, of files that the source archive takes even when `.gitignore` ignores them. From 4.4.4, it also brings back agent and editor config (`.mcp.json`, `.claude`, `.cursor`, `.vscode`, `.idea`, `*.local.json`), which the archive leaves out by default. Env files, keys, and `node_modules` stay out. See [Zip behavior](#zip-behavior). | unset |
+| `--zip-source-exclude <globs>` | - | From 4.4.3. Comma-separated globs, read from the project folder, of files that the source archive leaves out. An exclude wins over an include. | unset |
+| `--zip-filename <name>` | - | Names both the distribution and the source archive. The browser is always appended to the distribution name. From 4.4.3, it takes the tokens `{name}`, `{version}`, `{versionName}`, and `{browser}`. | sanitized extension name, version and browser |
+| `--zip-dir <path>` | - | From the release after 4.1.39. Writes the ZIP files to this folder, relative to the project root or absolute. See [Zip behavior](#zip-behavior). | the folder that holds `dist/<browser>` |
+| `--source-maps [boolean]` | - | From the release after 4.1.39. Writes a `.map` file beside each script and stylesheet of a production build. The maps stay out of the ZIP file. See [Source maps for a production build](#source-maps-for-a-production-build). | `false` |
+| `--out-dir <path>` | - | Writes the build to `<path>/<browser>` instead of `dist/<browser>`, relative to the project root, so a production build can sit beside a dev session that serves `dist`. A build into the folder a live dev session serves is refused with `E_DEV_SESSION_DIST_SHARED`, see [Building beside a dev session](#building-beside-a-dev-session). | `dist` |
+| `--silent [boolean]` | - | Suppresses build logs. From the release after 4.1.41, it prints nothing when the build succeeds. Warnings stay in `build-summary.json`, and errors still print. | `false` |
+| `--addon-lint [boolean]` | - | Checks Firefox production builds against addons.mozilla.org rules with addons-linter when it is installed. Findings print as warnings. See [Store check for Firefox builds](#store-check-for-firefox-builds). | `true` |
+| `--no-addon-lint` | - | Skips the addons.mozilla.org check. | check enabled |
+| `--minify [boolean]` | - | Minifies first-party code in production builds. See [Readable output for Opera Add-ons](#readable-output-for-opera-add-ons). | `true`, `false` for `opera` |
+| `--no-minify` | - | Ships readable first-party code. | minified, except `opera` |
+| `--mode <mode>` | - | Bundler mode override (`development`, `production`, or `none`). Also sets `NODE_ENV`. | `production` |
+| `--extensions <list>` | - | Comma-separated companion extensions or store URLs. | unset |
+| `--install [boolean]` | - | Internal flag. Install project dependencies when missing. Lifecycle scripts stay disabled unless `EXTENSION_ALLOW_INSTALL_SCRIPTS=true`. | installs when `node_modules` is missing |
+| `--output <pretty\|json>` | - | Result format. `json` prints a schema-1 envelope on stdout. | `pretty` |
+| `--debug` | - | Enable maintainer diagnostics. | disabled |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | - | From 4.4.3. How much the command prints. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+`--author` and `--author-mode` are hidden, deprecated aliases for `--debug`.
+
+### Safari flags
+
+These flags apply to `safari` and `webkit-based` targets only. Passing any of them with another target exits with an error, so a typo never no-ops silently.
+
+| Flag | What it does | Default |
+| - | - | - |
+| `--open [boolean]` | Open the built Safari app after packaging. `build` never opens it unless you ask. | `false` |
+| `--app-name <name>` | Override the Safari app name. | the manifest `name` |
+| `--bundle-id <id>` | User-owned bundle identifier in reverse-DNS form. A malformed value fails before any build. | a generated `dev.extensionjs.*` id |
+| `--development-team <id>` | Apple Developer team id to sign the Safari app with. Without it the build is ad-hoc signed, which Safari accepts and lists normally. | unset (ad-hoc signed) |
+| `--app-icon <path>` | Build the Safari app icon from this square PNG, ideally 1024 px, used as is. Without it, the icon is the manifest icon on a white plate, so a tile-shaped icon ends up as a tile inside a tile. | the plated manifest icon |
+| `--app-category <type>` | From 4.4.3. App Store category of the Safari app, for example `public.app-category.productivity`. | unset |
+| `--uses-non-exempt-encryption [boolean]` | From 4.4.3. Answers the export compliance question in the Safari app, so an upload does not ask. Pass `false` when the app uses no encryption beyond what the system provides. | unset |
+| `--build-number <number>` | From 4.4.3. Build number of the Safari app, one to three whole numbers joined by periods. Raise it for each upload of the same version. | the manifest version |
+| `--macos-only [boolean]` | Generate a macOS-only Xcode project. Pass `false` for a universal macOS + iOS project. | `true` |
+| `--force-regenerate` | Regenerate the Safari Xcode project even when up to date. | disabled |
+
+Safari packaging runs a preflight before the build. On a non-macOS host, `build` warns and skips the Safari packaging step but still compiles the bundle. On macOS with a broken or missing Xcode, the failure is fatal.
+
+## Shared global options
+
+Also supports [Global flags](/docs/workflows/global-flags).
+
+## Mode override
+
+`--mode` overrides the bundler mode and `NODE_ENV` for the build. Accepts `development`, `production`, or `none`. Use it to mirror Vite/webpack workflows where you need a non-production bundle for staging or debugging.
+
+```bash npm theme={null}
+npx extension@latest build ./my-extension --mode development
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest build ./my-extension --mode development
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest build ./my-extension --mode development
+```
+
+```bash bun theme={null}
+bunx extension@latest build ./my-extension --mode development
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest build ./my-extension --mode development
+```
+
+Invalid values exit with an error. The default remains `production`.
+
+A development-mode build is shippable. It keeps the CSP and permissions you wrote in the manifest, injects no reload client, and its zip carries no source maps (the `.map` files stay in `dist/<browser>` for you). Only `extension dev` turns the dev instrumentation on. `--zip` packages the output in any mode, not only `production`.
+
+## Zip behavior
+
+| Option | Effect | Typical use |
+| - | - | - |
+| `--zip` | Creates a packaged artifact zip | Store submission/manual distribution |
+| `--zip-filename` | Sets custom zip name | CI naming conventions |
+| `--zip-dir` | Sets the folder for the ZIP files | A release folder outside `dist` |
+| `--zip-source` | Adds source archive alongside artifacts | Compliance/review pipelines |
+| `--zip-source-include` | Adds files to the source archive | Files outside the project that a rebuild needs |
+| `--zip-source-exclude` | Keeps files out of the source archive | Files that a reviewer does not need |
+
+Each zip lands in `dist/`, beside the `dist/<browser>` folder rather than inside it, because `dist/<browser>` is what a store upload or a load-unpacked takes whole. Without `--zip-filename`, the name is the manifest `name` lowercased, with accents dropped and every character outside `a-z0-9`, spaces, hyphens, and underscores removed. Runs of spaces and hyphens become one hyphen. Then come the manifest `version` and the browser. A manifest named `My Extension+` at version `1.0.0` packages as `dist/my-extension-1.0.0-chrome.zip`. From 4.4.3, a hyphen or underscore that the name already has stays, so `tab-manager` packages as `dist/tab-manager-1.0.0-chrome.zip`. Releases up to 4.4.2 wrote `tabmanager-1.0.0-chrome.zip`, so update a script that reads the old name. Because the name is rewritten, read the emitted path from the build output instead of composing it from the manifest name. Under `--output json`, each archive is listed in `zip_artifacts` with its path and size.
+
+`--zip-filename` names both archives, and the browser is always appended to the distribution archive, so two browsers built with the same name in separate runs never write over each other. Passing `--zip-filename=review-bundle.zip` with `--zip-source` on a Chrome build writes `dist/review-bundle-chrome.zip` and `dist/review-bundle-source.zip`. The source archive is the same for every browser, so its name carries none, and one build writes one source archive. A name that already ends in the browser is left alone. Building `--browser=edge,chrome --zip-filename=my-extension.zip` writes `dist/my-extension-edge.zip` and `dist/my-extension-chrome.zip`.
+
+From the release after 4.1.39, `--zip-dir <path>` chooses the folder that the ZIP files go to. The path is relative to the project root, or absolute. `--zip-dir release` writes `release/my-extension-1.0.0-chrome.zip`, and the source archive lands in the same folder. The same setting goes in `extension.config.js` as `commands.build.zipDir`.
+
+The build stops with an error for two paths. One is a relative path that leaves the project, such as `../release`. Pass an absolute path to write outside the project. The other is a folder inside `dist/<browser>`, because that folder ships whole.
+
+`--zip-filename` sets the name only. A folder in its value is dropped, so `--zip-filename=out/review.zip` on a Chrome build names the file `review-chrome.zip`.
+
+From 4.4.3, `--zip-filename` fills four tokens: `{name}`, `{version}`, `{versionName}`, and `{browser}`. `{name}` is the sanitized extension name. `{versionName}` is the manifest `version_name` made safe for a file name, or the version when the manifest has none. On a Chrome build of `My Extension+` at version `1.0.0`, `--zip-filename="{name}-v{version}"` writes `dist/my-extension-v1.0.0-chrome.zip`. A name that holds `{browser}` gets no second browser appended. Any other token stays as written, and the build warns.
+
+From 4.4.3, the source archive of a project inside a workspace starts at the workspace root. A reviewer can then install and build from it. From 4.4.4, the source archive always carries the project's lockfile, even when `.gitignore` lists it, and leaves out agent and editor config. From 4.4.5, it also leaves out the folder that `extension docs` saves, under `.extension-js-docs/` or the name `--dir` gave it, and `AGENTS.md` still ships. `--zip-source-include` and `--zip-source-exclude` add files to the source archive or keep files out of it. The same settings go in `extension.config.js` as `commands.build.zipSourceInclude` and `commands.build.zipSourceExclude`. See [A project inside a workspace](/docs/publishing/package-for-the-stores#a-project-inside-a-workspace).
+
+From the release after 4.2.0, a compile that fails creates no ZIP file, because `dist/<browser>` still holds the build before it. A ZIP file that cannot be written fails the build with `E_ZIP_SKIPPED`, and the closing line `Build failed with 1 error.` adds that the output folder is in place and loads as built.
+
+## Source maps for a production build
+
+A production build writes no source maps. From the release after 4.1.39, `--source-maps` writes a `.map` file beside each script and stylesheet in `dist/<browser>`:
+
+```bash theme={null}
+npx extension@latest build --source-maps --zip
+```
+
+The maps never go in the ZIP file. They stay in `dist/<browser>` for you, so you can read a stack trace from the build that you shipped. Set `commands.build.sourceMaps: true` in `extension.config.js` to write them on every build. The default is `false`.
+
+## Examples
+
+### Building with zip output and custom filename
+
+[Extension.js: extension build for Edge and Chrome](https://www.youtube-nocookie.com/embed/zgJBCat97Sc?rel=0)
+
+```bash npm theme={null}
+npx extension@latest build ./my-extension --browser=edge,chrome --zip --zip-filename=my-extension.zip
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest build ./my-extension --browser=edge,chrome --zip --zip-filename=my-extension.zip
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest build ./my-extension --browser=edge,chrome --zip --zip-filename=my-extension.zip
+```
+
+```bash bun theme={null}
+bunx extension@latest build ./my-extension --browser=edge,chrome --zip --zip-filename=my-extension.zip
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest build ./my-extension --browser=edge,chrome --zip --zip-filename=my-extension.zip
+```
+
+In this example, the build targets Edge and Chrome and zips both outputs. The archives are saved as `dist/my-extension-edge.zip` and `dist/my-extension-chrome.zip`, because the browser is appended to every distribution archive, even when you build one target.
+
+### Building with polyfill support
+
+```bash npm theme={null}
+npx extension@latest build ./my-extension --browser=chrome,firefox --polyfill
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest build ./my-extension --browser=chrome,firefox --polyfill
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest build ./my-extension --browser=chrome,firefox --polyfill
+```
+
+```bash bun theme={null}
+bunx extension@latest build ./my-extension --browser=chrome,firefox --polyfill
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest build ./my-extension --browser=chrome,firefox --polyfill
+```
+
+In this example, the build targets Chrome and Firefox and includes polyfill support where relevant.
+
+### Building source and artifact zip
+
+```bash npm theme={null}
+npx extension@latest build ./my-extension --zip --zip-source
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest build ./my-extension --zip --zip-source
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest build ./my-extension --zip --zip-source
+```
+
+```bash bun theme={null}
+bunx extension@latest build ./my-extension --zip --zip-source
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest build ./my-extension --zip --zip-source
+```
+
+## What a successful build prints
+
+After the asset summary, a successful build prints the output directory and its
+size. A production build then prints the Node.js, package manager, and
+Extension.js versions that made it, so a store reviewer can rebuild the package
+and match its bytes:
+
+```plaintext theme={null}
+⏵⏵⏵ Extension built for production in dist/chrome (35.5 KB).
+⏵⏵⏵ Built with Node v22.18.0, pnpm 10.33.0 and Extension.js 4.2.0. Name these versions in the store's reviewer note so a reviewer can rebuild it and match these bytes.
+```
+
+Each target prints its own build line, so a multi-browser build repeats it once
+per browser. The versions line prints once per run. The package manager appears
+in it only when a package manager script, such as `pnpm build`, started the
+build.
+
+From the release after 4.1.39, the size in that line counts the files that ship. Source maps are counted apart, and the line says how much was left out of the ZIP file:
+
+```plaintext theme={null}
+⏵⏵⏵ Extension built for production in dist/chrome (35.5 KB, plus 112.4 KB of source maps left out of the zip).
+```
+
+Builds that succeed with warnings print the warning details above those lines,
+and the compile line counts them, as in `compiled with 1 warning in 316 ms, listed below.`, instead of `compiled in`.
+Releases before 4.2.0 printed `compiled with warnings`, so a script that matched that text must match the counted form.
+From the release after 4.1.41, a build that fails in a plugin's `done` hook prints no `compiled in` line.
+
+From the release after 4.2.0, a build that fails also prints its warning details, as a build that succeeds does. Releases up to 4.2.0 printed a failed build's warnings only with `EXTENSION_VERBOSE=1`.
+
+From the release after 4.1.39, a warning or an error from a file that several entries import prints once and counts once.
+
+Bundler errors and warnings also print as plain text when the output is not a terminal or `NO_COLOR` is set, in `build` and in `dev`. `FORCE_COLOR=1` keeps the color, and `FORCE_COLOR=0` turns it off.
+
+Do not gate CI on this prose. It is written for people and it changes between
+releases. Use the exit code, or `--output json` below, which is the supported
+machine contract.
+
+## Machine output with `--output json`
+
+`--output json` prints one schema-1 envelope on stdout and routes the human build lines to stderr. Stdout stays parseable as a single JSON document.
+
+* A successful run prints a `status: "built"` frame. Its `value` carries the built browsers, the resolved mode, and one summary per browser. Each summary records the output path, asset totals, warning text, and the Safari app identity when relevant. Each warning string opens with `W_CODE: ` when a code resolves, for example `W_CSS_DEAD_REF: ...`, the same convention `logs` and `uninstall` use.
+* A failed build prints one `ok: false` frame with `status: "build-failed"` before the process exits `1`. A compile error carries `error.code: "E_COMPILE"`, and `error.details` lists each diagnostic behind it with its own code, file, and position, errors first, capped at 20 with `truncated: true` when cut. See [Compile diagnostics](/docs/contracts/result-envelope). A missing project folder carries `E_PROJECT_NOT_FOUND`, a folder with no manifest carries `E_MANIFEST_NOT_FOUND`, and a manifest that does not parse carries `E_MANIFEST_INVALID`. A config file that fails to load carries `E_CONFIG_LOAD`.
+* When the path argument is a remote URL, the download progress lines go to stderr as well. A reply that is not a ZIP archive, a damaged one, or one with an entry outside its folder carries `E_REMOTE_ZIP_INVALID`, a timeout carries `E_REMOTE_FETCH_TIMEOUT`, a 401 or 403 carries `E_REMOTE_ACCESS_DENIED`, and a refused connection or any other HTTP error carries `E_REMOTE_DOWNLOAD`. An archive with an entry outside its folder is refused before anything is written, and its message names that entry.
+* From the release after 4.2.0, a build stopped by `SIGINT` or `SIGTERM` prints one `stopped` frame with `E_INTERRUPTED` and `value.signal`, and exits `130` or `143`. The output of the previous build stays in place. In text mode the build exits with the same codes and prints nothing on stdout.
+* From the release after 4.2.0, once `build` prints that the extension was built, `Ctrl+C` or `SIGTERM` no longer stops it. The run ends with exit code `0`, and a `--output json` run ends on its own built frame. When `--browser` lists more than one browser, this holds from the last browser's line. A signal before that line still exits `130` or `143` and keeps the previous output. Outside `--output json`, it also prints one line: `The build had already finished, so there was nothing to stop.`
+
+From the release after 4.1.41:
+
+* Warning strings open with a `W_*` code. Earlier releases used the `E_*` name.
+* A plugin that throws while the compiler is made, such as in its `apply`, carries `E_COMPILE_FATAL`.
+* An error thrown with an empty message names the file, line, and column it came from.
+* A refusal while the build is still finding the project and its browser prints nothing on stderr.
+* Every later failure also prints its human lines on stderr.
+* A failed build's frame lists the coded warnings the build had in `warnings`, as a successful one does, each once.
+
+Every build also writes `dist/extension-js/<browser>/build-summary.json`. Scripts that shell out to `extension build` can read structured warnings there. Guard against stale files by checking the file's modification time.
+
+From the release after 4.1.39, `total_assets`, `total_bytes` and `largest_asset_bytes` in each summary count the files that ship. A build that wrote source maps reports them apart as `source_map_assets` and `source_map_bytes`. A build that wrote none omits both fields.
+
+## Store check for Firefox builds
+
+From 4.1.18, a production build for a Gecko target (`firefox`, `gecko-based`, and the Gecko forks) runs [addons-linter](https://github.com/mozilla/addons-linter) over `dist/<browser>` when that package is installed in your project. The linter is what addons.mozilla.org runs on a submission, so the check surfaces a rejection before you upload.
+
+Every finding prints as a warning. The build never fails because of one, and the exit code stays `0`. A summary line comes first, then one line per finding with the linter's code, message, and location:
+
+```plaintext theme={null}
+Store check for addons.mozilla.org: addons-linter found 1 error and 2 warnings in dist/firefox
+AMO <error|warning> <CODE>: <message> (<file>:<line>)
+```
+
+The output is capped at 20 findings, and the linter gets 10 seconds. Past 20, one line names how many more there are and points at `npx addons-linter dist/firefox` for the full report. A linter that runs past 10 seconds is dropped, and the build goes on without the check. From 4.4.5, a finding that quotes code shows at most 80 characters of it, and a finding is at most 240 characters long.
+
+A finding in a chunk that bundles a dependency is attributed, because the file name alone can point at the wrong author. The line ends with `- this file is bundled dependency code (react, react-dom), not yours` when nothing of yours is in that chunk, or `- this file also bundles react, react-dom, so the finding may be theirs` when the chunk mixes both.
+
+When addons-linter is not installed, the build prints one info line per project and skips the check:
+
+```plaintext theme={null}
+Skipped the addons.mozilla.org lint: addons-linter is not installed. Install it with: npm install -D addons-linter, or turn the lint off with --no-addon-lint or commands.build.addonLint: false in extension.config.js.
+```
+
+The install command is phrased for the package manager that your project uses.
+
+From the release after 4.1.41, an installed linter that cannot load gets its own line. It names the copy and the reason, and advises a reinstall instead of `npx addons-linter`, which would run the same broken copy.
+
+When findings fall in bundled packages, the check writes `amo-reviewer-note.md` next to the browser folder, such as `dist/amo-reviewer-note.md`. Paste its bundled libraries section into the submission. From the release after 4.1.41, a build whose lint did not finish moves the last note to `amo-reviewer-note.stale.md`. A build that found no linter does the same, and the line says so.
+
+Turn the check off with `--no-addon-lint`, or with `commands.build.addonLint: false` in `extension.config.js`. Non-production modes skip it, because a dev artifact carries dev-only grants that the linter would flag for nothing. `extension start` skips it too, since `start` previews a build rather than shipping one.
+
+## Firefox builds split large files
+
+addons.mozilla.org does not parse a script of 5 MB or more, and the store check fails on one. From the release after 4.1.39, a build for a Gecko target caps the files it can split at 4 MB of source. Chrome, Edge and Safari output is unchanged.
+
+| Code | What ships |
+| - | - |
+| Code that two or more pages share | `shared/commons.js` under the cap. Past it, numbered files such as `shared/commons-0.js` and `shared/commons-1.js`. |
+| A page's own code | `action/index.js` under the cap. Past it, `action/index-0.js` and `action/index-1.js`, so there may be no `action/index.js`. |
+| A chunk loaded with dynamic `import()` | Parts under the cap, on a page, a background script and a content script alike. |
+| A background script, content script or injected script | One file at any size. The browser loads each as a single file, so the build cannot split it. |
+
+The page lists each part in its HTML, so a split page needs no change from you. Do not name `action/index.js` or `shared/commons.js` in your own code for a Firefox build.
+
+For a single-file script past the limit, the store check reports `FILE_TOO_LARGE`, and the line ends with the fix: load the large dependency with a dynamic `import()` so that it ships as its own file under the limit. When addons-linter is not installed, does not answer, or is turned off with `--no-addon-lint` or `commands.build.addonLint: false`, the build prints the same fix on a line that starts with `Firefox build:`. A file is never reported on both lines:
+
+```plaintext theme={null}
+Firefox build: background/scripts.js is 6.2 MB - addons.mozilla.org does not parse a file of 5 MB or more, and Firefox loads a background script as one file, so the build cannot split it: load a large dependency with a dynamic import() so it ships as its own file under the limit, or remove it
+```
+
+The cap is part of the default `optimization.splitChunks` for Gecko targets. Change it from the `config` hook, see [Rspack configuration](/docs/features/rspack-configuration#share-a-module-between-entries).
+
+## Readable output for Opera Add-ons
+
+Opera's [acceptance criteria](https://help.opera.com/en/extensions/acceptance-criteria/) require code the reviewers can read: an extension whose own code is minified or obfuscated is rejected, while third-party libraries may stay minified. So `extension build --browser=opera` in production mode does not minify, and prints one info line:
+
+```plaintext theme={null}
+Opera Add-ons reviews readable source, so this build does not minify first-party code. Pass --minify to minify it anyway.
+```
+
+The build turns minification off for the whole bundle, dependencies included, because a bundled chunk can mix your code with theirs. Pass `--minify` to override it, or set `commands.build.minify` in `extension.config.js`. The same option works the other way for every other target: `--no-minify` keeps a Chrome or Firefox build readable when a reviewer asks for it.
+
+## Best practices
+
+* **Check build logs:** Review logs for warnings and missing assets after each build.
+* **Optimize your manifest:** Keep `manifest.json` compatible with every target browser.
+* **Name artifacts intentionally:** Use `--zip-filename` for stable CI artifact naming.
+* **Close what your config opens:** From 4.4.3, `build` exits when the build is done, even when `extension.config.js` leaves a timer or a server open. Do not rely on an open handle to keep the command alive.
+* **Validate target output:** Check each `dist/<browser>` folder before publishing. A later `dev` session overwrites that same folder with a dev-instrumented build that adds permissions such as `scripting`, `tabs`, `management`, and `storage`, unions the match patterns of your content scripts into `host_permissions`, and lists `hot/*` and `extension-js-control.json` as web-accessible resources for those same matches. A project with no content scripts gets neither of the last two. Run `build` again before you package or publish.
+
+## Next steps
+
+* Send the build to a reviewer behind a link by following [Share an unpublished build for review](https://docs.extension.dev/share/unpublished-build-for-review?utm_source=extension-js-org\&utm_medium=sponsor\&utm_campaign=docs-seam).
+* Submit the artifacts to the browser stores by following [the extension.dev publish docs](https://docs.extension.dev/publish/overview?utm_source=extension-js-org\&utm_medium=sponsor\&utm_campaign=docs-seam).
+* Get a shareable URL for a project on extension.dev with [`publish`](/docs/commands/publish).
+* Run existing build output with [`preview`](/docs/commands/preview).
+* Build and launch in one command with [`start`](/docs/commands/start).
+* Configure shared defaults in [`extension.config.js`](/docs/features/extension-configuration).
+* Review configuration env loading behavior in [Environment variables](/docs/features/environment-variables#how-it-works).
+* Review supported targets in [Browsers available](/docs/browsers/browsers-available).

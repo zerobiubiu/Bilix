@@ -1,0 +1,141 @@
+# shadcn/ui components in extensions
+Source: https://extension.js.org/docs/integrations/shadcnui
+
+Build extension UI with accessible shadcn/ui components in a Tailwind-enabled React setup. Reuse design primitives across popup and options pages.
+
+shadcn/ui works inside an extension the same way it works in a web app, as long as your project uses a Tailwind-enabled React setup. Components live in your source tree (not `node_modules`), so you keep full control over styling and behavior.
+
+## When shadcn/ui is a good fit
+
+* You need reusable UI primitives across sidebar, popup, and options surfaces.
+* You already use React + Tailwind in product code.
+* You want source-owned components that your team can fully customize.
+
+## shadcn/ui capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Source-owned UI components | Keep generated `components/ui/*` files versioned in your project |
+| React + Tailwind alignment | Use the same authoring model as modern web app stacks |
+| Extension-surface reuse | Share component primitives across sidebar, popup, and options pages |
+| Gradual adoption | Start from a template, then scale component coverage over time |
+
+## Template examples
+
+### Sidebar + shadcn/ui template
+
+Use the `sidebar-shadcn` template as the default starting point:
+
+![sidebar-shadcn screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/sidebar-shadcn/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=33a9282aa769b690de933e901aeee333)
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=sidebar-shadcn
+```
+
+This template includes a working React sidebar UI with Tailwind + shadcn-style component structure.
+
+Repository: [examples/sidebar-shadcn](https://github.com/extension-js/templates/tree/main/examples/sidebar-shadcn)
+
+## Stack assumptions
+
+* React + TypeScript
+* Tailwind CSS
+* PostCSS (`@tailwindcss/postcss`)
+* Local `components/ui/*` component files (shadcn-style structure)
+
+## Manual setup in an existing project
+
+1. Set up Tailwind and PostCSS (see [Tailwind CSS](/docs/integrations/tailwindcss)).
+2. Initialize shadcn in your project and generate components.
+3. Keep generated UI components inside your extension source (for example, `src/components/ui/`).
+4. Import your Tailwind stylesheet in the extension entry where UI renders.
+
+### PostCSS example (Tailwind v4)
+
+```js theme={null}
+export default {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};
+```
+
+### Example `components.json`
+
+```json theme={null}
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "new-york",
+  "tsx": true,
+  "tailwind": {
+    "css": "sidebar/styles.css",
+    "cssVariables": true
+  }
+}
+```
+
+## Usage
+
+Use generated components from local imports:
+
+```tsx theme={null}
+import { Button } from "@/components/ui/button";
+import "./styles.css";
+
+export default function MyComponent() {
+  return <Button className="text-lg font-semibold">Click Me</Button>;
+}
+```
+
+## Content script notes
+
+* Extension pages (popup/options/sidebar/new tab) are the easiest place to start with shadcn/ui.
+* In a content script, a plain `import "./styles.css"` evaluates to a URL for the stylesheet. It styles nothing by itself.
+* Extension.js places that sheet in one case only. The import must be in the entry file of a declared content script, and the script must mark a host with `data-extension-root`.
+* The sheet then goes into the shadow root of that host. Mount your components inside that shadow root, so the Tailwind sheet reaches them.
+
+From the release after 4.1.39, the build warns when a content script imports a stylesheet that nothing places:
+
+```text theme={null}
+A stylesheet imported only for its side effect styles nothing in a content script.
+PATH content/scripts.tsx:1
+IMPORT import './styles.css'
+There the import evaluates to the sheet as a data: URL, and no code reads it.
+Read the value and place it: import href from './styles.css', then set it on a <link rel="stylesheet">.
+Or list the sheet under content_scripts[].css in manifest.json, or use a CSS module (.module.css).
+Extension.js places it for you only in the shadow root of a host marked data-extension-root.
+```
+
+The last two lines print only for a content script that the manifest declares. See [Styles in a content script](/docs/implementation-guide/css#styles-in-a-content-script) for every route, and [Shadow DOM](/docs/implementation-guide/shadow-dom) for the host element.
+
+## Best practices
+
+* Treat shadcn/ui as source-owned components, not a runtime UI package import.
+* Keep Tailwind config/content paths aligned with your extension folders (`pages`, `scripts`, `src`).
+* Start with one surface (like sidebar or popup) before adding content-script rendering complexity.
+* Keep shared tokens and utility helpers in dedicated files (`lib/utils`, design tokens, theme variables).
+
+## Next steps
+
+* Set up [Tailwind CSS](/docs/integrations/tailwindcss) if you have not already.
+* Add linting and formatting with [ESLint](/docs/integrations/eslint) and [Prettier](/docs/integrations/prettier).
+
+## Video walkthrough
+
+[Extension.js: Sidebar shadcn template](https://www.youtube-nocookie.com/embed/gTpQ7v7zSuY?rel=0)

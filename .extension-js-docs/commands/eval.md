@@ -1,0 +1,105 @@
+# Eval command for extension contexts
+Source: https://extension.js.org/docs/commands/eval
+
+Run a JavaScript expression inside any context of a running Extension.js dev session, from the background worker to a live page, straight from the terminal.
+
+Run a JavaScript expression inside a context of a running dev session and print the result.
+
+`eval` is the most powerful automation verb, so it is double locked. The session must be started with `extension dev --allow-eval`, and the CLI must present the session token that the dev server wrote for this project and browser. Both happen automatically when you run the two commands from the same project root.
+
+## When to use `eval`
+
+* You want to poke at extension state (`chrome.runtime`, storage, DOM) without opening DevTools.
+* An agent needs to run a check inside the page and get a structured value back.
+* You want a scriptable REPL against the background worker or a live tab.
+
+## Usage
+
+```bash npm theme={null}
+extension eval <expression> [project-path] [options]
+```
+
+```bash pnpm theme={null}
+extension eval <expression> [project-path] [options]
+```
+
+```bash yarn theme={null}
+extension eval <expression> [project-path] [options]
+```
+
+```bash bun theme={null}
+extension eval <expression> [project-path] [options]
+```
+
+```bash deno theme={null}
+extension eval <expression> [project-path] [options]
+```
+
+For example, read the title and URL of the active tab from inside the page:
+
+```bash theme={null}
+extension eval "({title: document.title, url: location.href})" --context page
+```
+
+## Arguments and flags
+
+| Flag | What it does | Default |
+| - | - | - |
+| `<expression>` | The JavaScript expression to evaluate. | required |
+| `[project-path]` | Path to the extension project root. | `process.cwd()` |
+| `--context <context>` | Target context: `background`, `popup`, `options`, `sidebar`, `devtools`, `newtab`, `history`, `bookmarks`, `content`, `page`. | `background` |
+| `--url <glob\|substring>` | For `content`/`page`: the document to target, resolved to its tab. | unset |
+| `--tab <id>` | For `content`/`page`: a specific tab. Without it, the `--url` match wins, else the active tab. | active tab |
+| `--browser <browser>` | Which session to target (`chrome`, `chromium`, `edge`, `firefox`, `safari`). | `chromium` |
+| `--timeout <ms>` | Command timeout in milliseconds. | `5000` |
+| `--output <pretty\|json>` | Output format (`json` wraps the result in the schema-1 envelope). | `pretty` |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | From 4.4.3. How much the command prints. What you asked for prints at every level. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+Extension pages (`popup`, `options`, `sidebar`, `devtools`, `newtab`, `history`, `bookmarks`) answer through their own in-page relay, so the surface must be open in the browser. Use `open` (documented in [Trigger actions and commands](/docs/debugging/trigger-actions-and-commands)) to open one first. The devtools page runs only while DevTools is open on a tab, and `open` cannot open DevTools.
+
+From the release after 4.1.39, the refusal for a closed surface names a step that works on that browser:
+
+| Surface | Chromium | Firefox |
+| - | - | - |
+| Popup | Click the extension's toolbar entry, or its row in the extensions menu | `extension open popup` |
+| Side panel or sidebar | Click the extension's toolbar entry, or its row in the extensions menu | The sidebar button in the toolbar, or View > Sidebar |
+| Options page | `extension open options` | `extension open options` |
+
+On Firefox, an extension document whose policy forbids eval answers through the debugger protocol instead. Since 4.1.32 that route also takes a statement list: it answers the completion value of the last statement and awaits a promise the statements end on. A result past 256 KiB comes back as a 1024 character preview with `truncated: true` on the envelope, and pretty output prints a `result truncated (byte cap)` line.
+
+From the release after 4.1.39, `--context page` also evaluates in a tab that shows one of your extension's own pages, on Chrome and Firefox. A browser refuses to inject a script into an extension page, so the CLI uses the browser's debugger port. It needs exactly one open tab on that URL. `--context content` on such a tab fails with a hint that names `--context page`.
+
+From the release after 4.1.41, `eval --context page --url <extension page>` finds the extension's own page even when the manifest has no `tabs` permission. The browser hides tab URLs without that permission. In the extension's own page, `eval --context page` also works with no `scripting` or `tabs` permission in the manifest, because the session evaluates there over the debugger connection. For a tab that is not an own page, when no tab matches and `tabs` is not granted, the answer says that tab URLs are hidden and offers `--tab <id>`.
+
+Pretty output prints the value itself: strings as-is, everything else as indented JSON. The envelope shape appears only under `--output json` (see [Result envelope](/docs/contracts/result-envelope)).
+
+The value crosses as JSON. From the release after 4.1.39, a circular reference inside the value arrives as `null`.
+
+## How the unlock works
+
+1. `extension dev --allow-eval` starts the session with eval enabled. `--allow-eval` also unlocks the other control verbs, so you do not need both flags.
+2. The dev server writes a random session token to `.extension-js/control-token-<browser>` with `0600` permissions. The token is keyed per browser, so concurrent sessions do not collide.
+3. `eval` reads that token from the project root and presents it during the handshake.
+
+A session started without `--allow-eval` refuses the call, and the refusal names `--allow-eval` as the flag to add. A missing token fails with `E_TOKEN_MISSING`, a mismatched or disabled one with `E_EVAL_REFUSED`.
+
+## Failure modes
+
+* The expression threw inside the target: `E_EVAL`, with a hint that the expression itself is at fault. This is a result, not a transport error.
+* A content security policy forbids eval in the target: `E_CSP_BLOCKS_EVAL`. An MV3 extension forbids eval in its own documents and content scripts, and a web page can forbid it for itself. On Firefox, the CLI evaluates an extension document through the debugger protocol when the extension's policy forbids eval. Read the target with [`inspect`](/docs/commands/inspect) when you get this code. Since 4.1.32, Firefox also evaluates a web page that forbids eval for itself through the debugger, when exactly one open tab is on that url. With a duplicate tab open the call keeps the refusal and the hint names the tab to close.
+* No session for the browser: `E_SESSION_NOT_FOUND`, with the exact `extension dev` command to run.
+* From the release after 4.1.39, a session that has ended answers `E_SESSION_NOT_FOUND` too, and the message prints the command that starts it again. See [When the session has ended](/docs/debugging#when-the-session-has-ended).
+* Target surface not open, or a stale `--tab` id: `E_TARGET_NOT_FOUND`. Use [`inspect --list-tabs`](/docs/commands/inspect#the-discovery-loop) to find live ids.
+* The manifest declares no page for the context: `E_TARGET_NOT_FOUND`. From the release after 4.1.39, the message says `the manifest declares no <context> page`, and the hint names the manifest key to add.
+* From the release after 4.1.39, an MV3 `start` or `preview` build whose manifest has no `scripting` permission refuses `--context content` and `--context page`. The message tells you to add `"scripting"` to `permissions`, or to use a dev session, which adds it. `--context background` still works. A `--tab` id that does not exist answers `E_TARGET_NOT_FOUND` on such a build too. From the release after 4.1.41, `--context page` in the extension's own page is the exception and needs no `scripting` permission.
+* From the release after 4.1.41, a browser that refused to load the extension answers `E_EXTENSION_LOAD_REFUSED`, with the reason the browser gave. Under `dev`, fix it and save, and the session tries the load again on the next build. After `start` or `preview`, fix it and run the command again.
+* The call outlived `--timeout`: `E_TIMEOUT`.
+
+The exit code is `0` when the expression succeeds and `1` otherwise, so scripts can gate on it directly. Run [`doctor`](/docs/commands/doctor) when every verb fails and you want the broken leg named.
+
+## Next steps
+
+* Find tab ids and DOM state to target with [`inspect`](/docs/commands/inspect).
+* Read or write `chrome.storage` without writing an expression with [`storage`](/docs/commands/storage).
+* Read the wider debugging workflow in [Debugging](/docs/debugging).
+* Review the machine output format in [Result envelope](/docs/contracts/result-envelope).

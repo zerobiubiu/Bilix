@@ -1,0 +1,225 @@
+# Create command to scaffold extension projects
+Source: https://extension.js.org/docs/commands/create
+
+Scaffold a new browser extension project from an official template with one CLI command. Choose React, Vue, Svelte, TypeScript, or vanilla JS.
+
+`create` scaffolds files, configuration, and starter scripts for the selected template and optionally installs dependencies.
+
+For a file-by-file tour of the generated tree, see [What create generates](/docs/getting-started/create-your-first-extension#what-create-generates).
+
+## When to use `create`
+
+* Start a new extension from scratch.
+* Spin up multiple proof-of-concept ideas quickly.
+* Standardize onboarding for your teammates with consistent template defaults.
+
+## Create command capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Template scaffolding | Start with official templates and a ready project structure |
+| Dependency install | Optionally install required packages after scaffold |
+| Path flexibility | Create by project name or explicit folder path |
+| Fast onboarding | Move from empty folder to runnable extension quickly |
+
+## Usage
+
+> [!NOTE]
+>
+> **Using Yarn?** The `yarn dlx` command requires Yarn 2 or later. Yarn 1 does
+> not include `dlx` and fails with a "Command not found" error. On Yarn 1, use
+> the `npm` tab (`npx`) instead.
+
+```bash npm theme={null}
+npx extension@latest create <extension-name|extension-path> [options]
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create <extension-name|extension-path> [options]
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create <extension-name|extension-path> [options]
+```
+
+```bash bun theme={null}
+bunx extension@latest create <extension-name|extension-path> [options]
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create <extension-name|extension-path> [options]
+```
+
+## Arguments and flags
+
+| Flag | Alias | What it does | Default |
+| - | - | - | - |
+| `[path or name]` | - | Project folder/name to create. | required |
+| `--template <name\|url\|directory>` | `-t` | Catalog name, GitHub URL, ZIP URL, or template directory on your machine to scaffold from. | `typescript` |
+| `--install [boolean]` | - | Installs dependencies after scaffolding. | `false` |
+| `--no-git` | - | From 4.4.3. Leaves git alone: no repository and no first commit. Inside an existing repository, none is created either way. From 4.4.5, the message there names the folder to stage, as `git add <folder> && git commit`. | a repository with a first commit |
+| `--source <source>` | - | Attribution tag for where this create started (for example `cli`). Recorded in anonymous telemetry only. | unset |
+| `--output <pretty\|json>` | - | Result format. `json` prints a schema-1 envelope on stdout. | `pretty` |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | - | From 4.4.3. How much the command prints. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+When you want the default TypeScript starter, omit `--template` entirely. Add `--template=<slug>` only for another stack from the [official examples](https://github.com/extension-js/templates/tree/main/examples). `--template` also accepts a GitHub URL or a ZIP URL, so you can scaffold from any repository.
+
+From 4.1.19, a template URL must use `https://`. `create` refuses a plain `http://` URL, and a download that redirects to `http://`, before it writes the project. To allow `http://` on a network that you trust, set `EXTENSION_ALLOW_HTTP_TEMPLATE=true`.
+
+The catalog sorts its templates into 7 groups: starters, sidebar, content scripts, new tab, toolbar action, DevTools panel, and special folders. Run `extension create --help` for the full list. The default `typescript` template downloads the catalog archive like every other name. Only the `javascript` template ships inside the CLI. When you omit `--template`, `EXTENSION_CREATE_TEMPLATE_URL` is not set, and the download fails, `create` falls back to that bundled `javascript` template and says so, naming the network error, so an offline machine still gets a project. An explicit `--template` that fails to download fails loudly instead. To create without the network, pass a template directory on your machine, such as `--template ./my-template`. `create` reads a value written as a path (`./`, `../`, `/`, or `~/`) as a directory and copies it, without its `dist`, `node_modules`, `.extension-js`, and `.git` folders. A bare name such as `react` always means the catalog entry, and a path that does not exist falls through to the catalog entry named by its last segment.
+
+A scaffold has one package manager. A starter's `packageManager` pin (or a `pnpm-workspace.yaml` it ships) decides it, otherwise the manager that invoked `create` does. The `packageManager` field written to `package.json`, the `--install` run, and the printed next steps all name that same manager.
+
+### How `create` chooses the package manager
+
+`create` reads the manager one time, after the template is on disk. The first signal that answers wins:
+
+| Order | Signal | Manager |
+| - | - | - |
+| 1 | The CLI runs on Deno | `deno` |
+| 2 | The template's `package.json` has a `packageManager` field for npm, pnpm, Yarn, or Bun | The manager in that pin |
+| 3 | The template ships a `pnpm-workspace.yaml` | `pnpm` |
+| 4 | The CLI runs on Bun | `bun` |
+| 5 | The `npm_config_user_agent` variable, which the manager that started `create` sets | The manager it names |
+| 6 | The `npm_execpath` variable | The manager in the path |
+| 7 | None of the above | `npm` |
+
+`create` never reads which managers are installed on the machine or what is on `PATH`. Only the manager that started the command answers, so `pnpx extension@latest create` gives a pnpm project on a machine that also has Bun.
+
+For the `packageManager` field, `create` keeps the template's pin when it names the chosen manager. Otherwise it writes the version of the manager that started `create`, when that is the chosen manager. When neither exists, it asks the chosen manager for its version with `--version`. With no answer, `create` leaves the field out. On Deno, `create` adds no `packageManager` field.
+
+The next steps that `create` prints use the same manager:
+
+| Manager | Install step | Run step |
+| - | - | - |
+| `npm` | `npm install` | `npm run dev` |
+| `pnpm` | `pnpm install` | `pnpm dev` |
+| `yarn` | `yarn` | `yarn dev` |
+| `bun` | `bun install` | `bun dev` |
+| `deno` | `deno install` | `deno task dev` |
+
+With `--install`, `create` runs the install itself and prints only the run step. The `README.md` that `create` writes names the same manager in its commands.
+
+With `--install`, `create` also installs the build packages that the template integrations need, such as `sass-loader` or `react-refresh`. They go into the Extension.js toolchain folder, not your project. From the release after 4.1.41, one run installs them for every integration, so a package that two integrations share installs once. A Svelte project without TypeScript no longer gets `typescript` in that run. Set `EXTENSION_SKIP_INTERNAL_INSTALL=1` to skip this step.
+
+From the release after 4.1.41, `EXTENSION_CREATE_INSTALL_TIMEOUT_MS` sets a time limit for each install that `create` runs, 30 minutes by default. It has its own variable, so a longer download limit does not cut an install short. When an install runs out of time, `create` stops it and every process that it started. The run then fails with the reason `The install did not finish within N seconds`.
+
+## Template corpus pinning
+
+Catalog downloads are pinned to one immutable commit of the templates repository. Two scaffolds of the same version therefore produce the same bytes. Two environment variables override the pin:
+
+* `EXTENSION_CREATE_TEMPLATE_REF` points at another ref. Set it to `main` to restore floating behavior.
+* `EXTENSION_CREATE_TEMPLATE_URL` points at another archive URL entirely. When it is set and that archive cannot be used, `create` fails and never falls back to the bundled template.
+
+From the release after 4.2.0, `create` keeps the catalog archive of a pinned commit in a per-user cache. A second `create` from the same pin reads the archive from disk instead of downloading it again. The cache is used only when the ref is a full 40-character commit SHA, as the default pin is. A branch, a tag, or `EXTENSION_CREATE_TEMPLATE_URL` always downloads. The cache keeps the 3 newest archives, and a damaged copy is deleted and downloaded again. Set `EXTENSION_CREATE_CACHE_DIR` to move the cache. By default it lives at:
+
+* macOS: `~/Library/Caches/extension.js/templates`
+* Linux: `~/.cache/extension.js/templates` or `$XDG_CACHE_HOME/extension.js/templates`
+* Windows: `%LOCALAPPDATA%\extension.js\templates`
+
+Each scaffold writes a `.extension-create.json` provenance file into the project. It records the create version, the template, and the source, plus the resolved ref when the template came from the catalog archive, so template drift stays auditable. The bundled `javascript` starter records `"source": "bundled"` and no ref.
+
+Every template also carries a `.mcp.json` file that MCP clients read. When the folder already has a `.mcp.json`, `create` keeps it as it is. From the release after 4.1.39, a `create` that fails partway in an existing folder puts your `.gitignore` and `.mcp.json` back as they were.
+
+From 4.4.4, every project that `create` makes gets an `AGENTS.md`. It tells a coding agent how to install, run, check, and build the extension without opening a browser window. Its commands use the package manager of the project. When the folder or the template already has an `AGENTS.md`, `create` keeps that file as it is and writes no new one.
+
+## Create in an existing folder
+
+`create` writes into a folder that already exists when the folder holds only these entries:
+
+* Hidden files and folders, such as `.git`, `.gitignore`, or `.mcp.json`.
+* Files that end in `.log`.
+* `LICENSE` and `node_modules`.
+* From 4.4.4, `AGENTS.md`.
+
+Any other entry fails the run with `E_DESTINATION_NOT_EMPTY`, and the message names each conflicting file. When the folder has a `.gitignore`, `.mcp.json`, or `AGENTS.md`, `create` says that it keeps the file.
+
+## Machine output with `--output json`
+
+`--output json` prints one schema-1 envelope on stdout and routes scaffold progress lines to stderr:
+
+* A successful run prints a `status: "created"` frame. Its `value` carries `projectPath`, `projectName`, `template`, and `depsInstalled`.
+* From the release after 4.2.0, `value` also carries `packageName`, the name written to `package.json`.
+* From the release after 4.2.0, the folder keeps the name you typed, in any language. `package.json` gets that name when npm takes it, a cleaned copy (lowercase, spaces as dashes, punctuation dropped) when no letter or digit is lost, or `my-extension` otherwise, and the run says so when the names differ. Only `node_modules` and `favicon.ico` are refused as folder names, with `E_ARGS`, before anything is created.
+* Failures print `ok: false` with an `error.code`: `E_TEMPLATE_NOT_FOUND` for an unknown catalog name, `E_NETWORK` for a failed download (a refused connection, an HTTP error, or a timeout), `E_DESTINATION_NOT_EMPTY` or `E_DESTINATION_NOT_WRITABLE` for destination problems, `E_DEPENDENCY_INSTALL` for a failed dependency install, and `E_INTERNAL` for a fault of no known kind.
+* A template URL that answers with something other than a ZIP archive, or with a damaged one, fails with `E_REMOTE_ZIP_INVALID` and leaves nothing on disk.
+* An archive with an entry outside its folder fails with `E_REMOTE_ZIP_INVALID` too, from a template URL or from `EXTENSION_CREATE_TEMPLATE_URL`. `create` checks every entry before it writes one, so the message says the archive was refused, names the entry, and gives no advice to try again.
+* `EXTENSION_CREATE_TIMEOUT_MS` bounds the whole template fetch, retry included. A fetch that runs out of time fails with `E_NETWORK` and the reason `No answer within N seconds`.
+* An `EXTENSION_CREATE_TEMPLATE_URL` that fails never falls back to the bundled `javascript` template. A page or a damaged archive fails with `E_REMOTE_ZIP_INVALID`, and a refused connection, an HTTP error, or a timeout fails with `E_NETWORK`. The message names the variable, and nothing is left on disk.
+* A plain `http://` template URL without `EXTENSION_ALLOW_HTTP_TEMPLATE=true` fails with `E_INVALID_OPTION`.
+
+## Shared global options
+
+Also supports [Global flags](/docs/workflows/global-flags).
+
+## Example commands
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=newtab-react
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=newtab-react
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=newtab-react
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=newtab-react
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=newtab-react
+```
+
+[Extension.js: npx extension create scaffolds a project](https://www.youtube-nocookie.com/embed/9Bm-PAQdQks?rel=0)
+
+```bash npm theme={null}
+npx extension@latest create my-extension --install
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --install
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --install
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --install
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --install
+```
+
+## Available templates
+
+> [!TIP]
+>
+> For the full, continuously updated list of templates, browse the [examples
+> repository](https://github.com/extension-js/templates/tree/main/examples).
+
+> [card] [JavaScript](https://github.com/extension-js/templates/tree/main/examples/javascript)
+>
+> Minimal bundled starter. Use when you want a clean baseline or are offline.
+
+> [card] [TypeScript (default)](https://github.com/extension-js/templates/tree/main/examples/typescript)
+>
+> Typed sidebar starter with `tsconfig.json` preconfigured.
+
+> [card] [React](https://github.com/extension-js/templates/tree/main/examples/newtab-react)
+>
+> React UI wired for content scripts and popup views.
+
+> [card] [Vue](https://github.com/extension-js/templates/tree/main/examples/newtab-vue)
+>
+> Vue UI with single-file component (SFC) support baked in.
+
+## Best practices
+
+* Start from a template that matches your UI/runtime needs to reduce setup drift.
+* Keep the first run small, then add extra tooling after verifying baseline command flow.

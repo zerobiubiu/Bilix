@@ -1,0 +1,154 @@
+# UnoCSS in browser extensions
+Source: https://extension.js.org/docs/integrations/unocss
+
+Style browser extension pages and content scripts with UnoCSS utility classes through the UnoCSS PostCSS plugin and the @unocss directive in Extension.js.
+
+[UnoCSS](https://unocss.dev) is an atomic CSS engine that generates only the utility classes
+that your source files use. Extension.js runs it through PostCSS, the same pipeline that
+Tailwind uses here.
+
+## The Vite convention does not apply
+
+In a Vite project, UnoCSS is a bundler plugin and `import "uno.css"` or `virtual:uno.css`
+resolves to a generated virtual module. Extension.js builds with Rspack, and the UnoCSS
+webpack plugin does not resolve that module there. A project that imports `uno.css` fails
+with `Can't resolve 'uno.css'`.
+
+Use the PostCSS plugin instead. It replaces an `@unocss;` directive inside a real CSS file
+with the generated styles, so there is no virtual module to resolve.
+
+## Installation
+
+```bash npm theme={null}
+npm install -D unocss @unocss/postcss
+```
+
+```bash pnpm theme={null}
+pnpm add -D unocss @unocss/postcss
+```
+
+```bash yarn theme={null}
+yarn add -D unocss @unocss/postcss
+```
+
+```bash bun theme={null}
+bun add --dev unocss @unocss/postcss
+```
+
+```bash deno theme={null}
+deno add -D npm:unocss npm:@unocss/postcss
+```
+
+## Configuration
+
+Create `postcss.config.mjs` at the project root:
+
+```js theme={null}
+import UnoCSS from "@unocss/postcss";
+
+export default {
+  plugins: [UnoCSS()],
+};
+```
+
+Create `uno.config.ts` next to it. The `content.filesystem` globs tell UnoCSS which files
+to scan for class names, because no bundler plugin feeds it the module graph here:
+
+```ts theme={null}
+import { defineConfig, presetWind3 } from "unocss";
+
+export default defineConfig({
+  content: {
+    filesystem: ["src/**/*.{html,js,ts,jsx,tsx,vue,svelte}"],
+  },
+  presets: [presetWind3()],
+});
+```
+
+## Usage
+
+Create a stylesheet that carries the directive. UnoCSS replaces it with the generated CSS:
+
+```css theme={null}
+/* src/styles/uno.css */
+@unocss;
+```
+
+Import that file from every entry that uses utility classes:
+
+```tsx theme={null}
+import "../styles/uno.css";
+
+export default function Sidebar() {
+  return <h1 className="text-2xl font-bold text-blue-600">Hello, Extension.</h1>;
+}
+```
+
+### In a content script
+
+In a content script, a plain `import "../styles/uno.css"` evaluates to a URL for the
+stylesheet. It styles nothing by itself.
+
+Extension.js places that sheet for you in one case only. The import must be in the entry
+file of a declared content script, and the script must mark a host with
+`data-extension-root`. The sheet then goes into the shadow root of that host, so render
+your markup there:
+
+```ts theme={null}
+import "../styles/uno.css";
+
+export default function initial() {
+  const host = document.createElement("div");
+  host.setAttribute("data-extension-root", "true");
+  document.body.appendChild(host);
+
+  const shadowRoot = host.attachShadow({ mode: "open" });
+  const title = document.createElement("h1");
+  title.className = "text-2xl font-bold text-blue-600";
+  title.textContent = "Hello, Extension.";
+  shadowRoot.appendChild(title);
+
+  return () => host.remove();
+}
+```
+
+From the release after 4.1.39, the build warns when a content script imports a stylesheet
+that nothing places:
+
+```text theme={null}
+A stylesheet imported only for its side effect styles nothing in a content script.
+PATH src/content/scripts.ts:1
+IMPORT import '../styles/uno.css'
+There the import evaluates to the sheet as a data: URL, and no code reads it.
+Read the value and place it: import href from '../styles/uno.css', then set it on a <link rel="stylesheet">.
+Or list the sheet under content_scripts[].css in manifest.json, or use a CSS module (.module.css).
+Extension.js places it for you only in the shadow root of a host marked data-extension-root.
+```
+
+The last two lines print only for a content script that the manifest declares. See
+[Styles in a content script](/docs/implementation-guide/css#styles-in-a-content-script)
+for every route.
+
+## Verify
+
+```bash theme={null}
+npx extension build
+```
+
+Open the emitted stylesheet for the page under `dist/chromium` and look for the classes
+that your markup uses. If the file holds no utility rules, the `content.filesystem` globs do not
+cover the file that uses them.
+
+## Best practices
+
+* Keep the directive stylesheet small. Global resets and tokens belong in a separate file.
+* Scope the `content.filesystem` globs to source folders. A glob that reaches
+  `node_modules` or `dist` slows every build down.
+* Import the directive stylesheet once per entry, not once per component.
+
+## Next steps
+
+* [PostCSS](/docs/integrations/postcss): detection rules and the configuration files that
+  Extension.js reads.
+* [Tailwind CSS](/docs/integrations/tailwindcss): the same pipeline with Tailwind.
+* [CSS](/docs/implementation-guide/css): how page and content-script styles are emitted.

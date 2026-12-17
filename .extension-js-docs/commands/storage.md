@@ -1,0 +1,101 @@
+# Storage command for reading and writing data
+Source: https://extension.js.org/docs/commands/storage
+
+Read, write, remove and clear chrome.storage areas of a running Extension.js dev session from the terminal, with JSON values and per-area targeting.
+
+Read, write, remove and clear the extension's `chrome.storage` areas from the terminal.
+
+`storage` talks to a running dev session and runs the storage call inside the extension itself, so you see exactly what your code sees. No DevTools, no temporary `console.log`.
+
+The session must run with the control channel unlocked: start it with `extension dev --allow-control`. A refusal names the missing flag.
+
+## When to use `storage`
+
+* You want to check what your extension persisted without wiring up a debug UI.
+* A test or agent needs to seed storage state before exercising a flow.
+* You want to flip a stored feature flag in a live session and watch the effect.
+* You want to reset stored state between runs without restarting the session.
+
+## Usage
+
+```bash npm theme={null}
+extension storage <get|set|remove|clear> [project-path] [options]
+```
+
+```bash pnpm theme={null}
+extension storage <get|set|remove|clear> [project-path] [options]
+```
+
+```bash yarn theme={null}
+extension storage <get|set|remove|clear> [project-path] [options]
+```
+
+```bash bun theme={null}
+extension storage <get|set|remove|clear> [project-path] [options]
+```
+
+```bash deno theme={null}
+extension storage <get|set|remove|clear> [project-path] [options]
+```
+
+Read the whole `local` area, then one key, then write a value:
+
+```bash theme={null}
+extension storage get
+extension storage get --key settings
+extension storage set --key settings --value '{"theme": "dark"}'
+```
+
+From 4.4.4, remove keys or empty an area:
+
+```bash theme={null}
+extension storage remove --key settings
+extension storage remove --key draft --key lastSeen
+extension storage clear --area sync
+```
+
+## Arguments and flags
+
+| Flag | What it does | Default |
+| - | - | - |
+| `<action>` | `get` or `set`. From 4.4.4, also `remove` or `clear`. | required |
+| `[project-path]` | Path to the extension project root. | `process.cwd()` |
+| `--area <area>` | Storage area (`local`, `sync`, `session`, `managed`). | `local` |
+| `--key <key>` | Key to get, set or remove. `get` without a key returns the whole area. Repeat it to remove several keys. | unset |
+| `--value <json>` | Value to write with `set`. Parsed as JSON first, kept as a raw string if that fails. | required for `set` |
+| `--context <context>` | Context that runs the call (`background`, `popup`, `options`, `sidebar`, `content`). | `background` |
+| `--browser <browser>` | Which session to target (`chrome`, `chromium`, `edge`, `firefox`, `safari`). | `chromium` |
+| `--timeout <ms>` | Command timeout in milliseconds. | `5000` |
+| `--output <pretty\|json>` | Output format (`json` wraps the result in the schema-1 envelope). | `pretty` |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | From 4.4.3. How much the command prints. What you asked for prints at every level. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+## How values are parsed
+
+`--value` is parsed as JSON, so `'{"theme": "dark"}'`, `'42'`, and `'true'` arrive typed. Input that is not valid JSON falls back to a raw string, so `--value hello` stores the string `"hello"` without extra quoting.
+
+`set` requires both `--key` and `--value`. Leaving either out fails with `E_ARGS` before any connection is made. Any action other than `get`, `set`, `remove` or `clear` fails the same way.
+
+## Removing keys and clearing an area
+
+From 4.4.4, `remove` deletes the keys you name and `clear` deletes every key in the area. Both answer with the keys they removed, as `{"removed": ["draft", "lastSeen"]}` under `--output json`. A clear on an empty area answers `{"removed": []}`.
+
+`clear` keeps the keys Extension.js itself stores in the area (their names start with `__extjs`), the same keys a whole-area `get` hides. Naming one of them in `remove` fails with `E_ARGS`.
+
+`remove` needs at least one `--key`. `clear` takes no `--key` or `--value`. `get` and `set` take exactly one `--key`, and a second one fails with `E_ARGS` instead of being ignored. Neither action needs `extension eval --allow-eval`, only `--allow-control`.
+
+## Failure modes
+
+* No session for the browser: `E_SESSION_NOT_FOUND`, with the exact `extension dev --allow-control` command to run.
+* From the release after 4.1.39, a session that has ended answers `E_SESSION_NOT_FOUND` too, and the message prints the command that starts it again. See [When the session has ended](/docs/debugging#when-the-session-has-ended).
+* Session running without `--allow-control`: the connection is refused and the error names the flag.
+* The storage call threw inside the extension (for example, writing to the read-only `managed` area): `E_STORAGE`.
+* The call outlived `--timeout`: `E_TIMEOUT`.
+
+The exit code is `0` on success and `1` on any failure. Machine consumers should read the envelope from `--output json` (see [Result envelope](/docs/contracts/result-envelope)).
+
+## Next steps
+
+* Run arbitrary expressions in the same session with [`eval`](/docs/commands/eval).
+* Restart the background worker after seeding state with [`reload`](/docs/commands/reload).
+* Diagnose a session that refuses the call with [`doctor`](/docs/commands/doctor).
+* Read the wider debugging workflow in [Debugging](/docs/debugging).

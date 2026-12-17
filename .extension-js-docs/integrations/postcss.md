@@ -1,0 +1,187 @@
+# PostCSS in browser extensions
+Source: https://extension.js.org/docs/integrations/postcss
+
+Transform CSS across extension pages and content scripts with PostCSS plugins like Autoprefixer. Extension.js auto-detects your config and loader setup.
+
+Transform CSS consistently across extension pages and content scripts with one pipeline. Use PostCSS when you need plugins like Autoprefixer or modern CSS transforms.
+
+Extension.js detects PostCSS configuration and applies `postcss-loader` when needed.
+
+## When PostCSS is a good fit
+
+* You need autoprefixing or modern CSS transforms in extension styles.
+* You want one CSS transform pipeline across popup/options/sidebar/content scripts.
+* You are using Tailwind or plugin-based style processing.
+
+## PostCSS capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Shared CSS pipeline | Use the same transforms across popup, options, new tab, and content scripts |
+| Flexible config discovery | Load PostCSS config from dedicated files or `package.json` |
+| Tailwind compatibility | Works with Tailwind-based setups through PostCSS plugins |
+| Plugin-based transforms | Add tools like `autoprefixer` and `postcss-preset-env` |
+
+## Template examples
+
+### Tailwind + PostCSS starter
+
+Use this template when you want a working PostCSS setup with Tailwind and component-driven UI.
+
+![sidebar-shadcn screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/sidebar-shadcn/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=33a9282aa769b690de933e901aeee333)
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=sidebar-shadcn
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=sidebar-shadcn
+```
+
+Repository: [examples/sidebar-shadcn](https://github.com/extension-js/templates/tree/main/examples/sidebar-shadcn)
+
+## Detection and configuration files
+
+Extension.js checks these PostCSS configuration files at the project root, in this order, and uses the first one it finds:
+
+* `.postcssrc`
+* `.postcssrc.json`
+* `.postcssrc.yaml`
+* `.postcssrc.yml`
+* `.postcssrc.ts` / `.postcssrc.cts` / `.postcssrc.mts`
+* `.postcssrc.js` / `.postcssrc.cjs` / `.postcssrc.mjs`
+* `postcss.config.ts` / `postcss.config.cts` / `postcss.config.mts`
+* `postcss.config.js` / `postcss.config.cjs` / `postcss.config.mjs`
+* The same `postcssrc` names inside a `.config/` folder
+
+An rc file wins over `postcss.config.*` when a project keeps both. In a project whose `package.json` sets `"type": "module"`, a config that ends in plain `.js` is tried after every other name.
+
+It also recognizes `postcss` configuration in `package.json`.
+
+## Using PostCSS with an existing extension
+
+Install PostCSS dependencies:
+
+```bash npm theme={null}
+npm install -D postcss postcss-loader autoprefixer
+```
+
+```bash pnpm theme={null}
+pnpm add -D postcss postcss-loader autoprefixer
+```
+
+```bash yarn theme={null}
+yarn add -D postcss postcss-loader autoprefixer
+```
+
+```bash bun theme={null}
+bun add -d postcss postcss-loader autoprefixer
+```
+
+```bash deno theme={null}
+deno add -D npm:postcss npm:postcss-loader npm:autoprefixer
+```
+
+### Create `postcss.config.js`
+
+```js theme={null}
+export default {
+  plugins: {
+    autoprefixer: {},
+  },
+};
+```
+
+## Usage
+
+Import styles normally in extension pages:
+
+```ts theme={null}
+import "./styles/globals.css";
+```
+
+For content scripts, a plain import styles nothing by itself. Load the processed sheet into your shadow root, as the content templates do:
+
+```ts theme={null}
+export default function initial() {
+  const rootDiv = document.createElement("div");
+  rootDiv.setAttribute("data-extension-root", "true");
+  rootDiv.style.cssText = "all: initial !important";
+  document.body.appendChild(rootDiv);
+
+  const shadowRoot = rootDiv.attachShadow({ mode: "open" });
+  const styleElement = document.createElement("style");
+  shadowRoot.appendChild(styleElement);
+
+  fetchCSS().then((css) => (styleElement.textContent = css));
+
+  const contentDiv = document.createElement("div");
+  contentDiv.className = "content_script";
+  shadowRoot.appendChild(contentDiv);
+
+  return () => rootDiv.remove();
+}
+
+async function fetchCSS() {
+  const cssUrl = new URL("./styles/content.css", import.meta.url);
+  const response = await fetch(cssUrl);
+  const text = await response.text();
+  return response.ok ? text : Promise.reject(text);
+}
+```
+
+Extension.js applies PostCSS in both contexts but packages the output differently (`css` pipeline for pages, asset pipeline for content scripts).
+
+## Tailwind interaction
+
+* Extension.js can trigger PostCSS setup automatically when it detects Tailwind.
+* Extension.js handles both Tailwind v3 and v4, selecting plugins based on the detected version.
+* In ECMAScript Module (ESM) projects with incompatible CommonJS (CJS) PostCSS configuration patterns, Extension.js may bypass your configuration. It injects compatibility plugins instead.
+
+## When the config or a plugin does not load
+
+From the release after 4.1.41, a PostCSS config that Extension.js cannot use is set aside, and the build continues without it:
+
+* The config file throws, or fails to import.
+* The config exports a function that throws.
+* `plugins` is neither an array nor an object keyed by plugin name.
+
+The warning names the file and says that none of its plugins run. The styles still compile, so fix the file or remove it. A TypeScript config that your Node.js version cannot load goes to `postcss-loader` as it is. From the release after 4.1.41, Extension.js reads a YAML rc file itself, and its plugin paths resolve from your project.
+
+A plugin that the config names but that cannot be resolved is skipped too. The warning says `Couldn't resolve the PostCSS plugin <name>.`, and the styles that the plugin would generate are missing from the output.
+
+Each of these warnings prints once per build, even though every style rule reads the same config. During `dev`, a warning prints again only when the problem went away and came back.
+
+From the release after 4.2.0, these setup warnings carry the code `W_CSS_NOT_APPLIED`. That covers the warnings in this section and the list below, and the warning for a rule in your config that sets a `type` on stylesheet files, which Extension.js does not apply. Only the notice that `dev` needs a restart keeps `W_RESTART_REQUIRED`. Releases up to 4.2.0 gave every one of them `W_RESTART_REQUIRED`.
+
+From the release after 4.1.41:
+
+* `postcss.config.json`, `postcss.config.yaml`, and `postcss.config.yml` are names PostCSS never reads. The build warns and names the rc file to rename it to, such as `.postcssrc.json`.
+* Tailwind is taken only from your project. Without its PostCSS plugin, one warning names the install command. From 4.4.3, `extension build` fails on a Tailwind PostCSS plugin that cannot be resolved, because the output would ship without its styles. `extension dev` still warns and keeps running, and any other unresolved plugin is still a warning.
+* During `dev`, a PostCSS or Tailwind config edit applies on the next build.
+* A change that adds or removes the PostCSS step warns that `dev` needs a restart.
+* A config's `parser`, `syntax`, `stringifier`, and `map` options apply beside its plugins. A module named by a string resolves from your project.
+
+## Best practices
+
+* Keep plugin chains small and explicit (for example, `autoprefixer`, `postcss-preset-env`).
+* Verify configuration format (`.mjs`/`.cjs`) matches your project module type.
+* Keep Tailwind and PostCSS versions aligned to avoid plugin resolution mismatches.
+* Prefer shared style entry files for predictable processing across extension surfaces.
+
+## Next steps
+
+* Configure [Tailwind CSS](/docs/integrations/tailwindcss) with PostCSS.
+* Add stylesheet linting with [Stylelint](/docs/integrations/stylelint).

@@ -1,0 +1,176 @@
+# Result envelope (schema 1)
+Source: https://extension.js.org/docs/contracts/result-envelope
+
+The schema-1 JSON envelope that every Extension.js command prints under --output json, plus the published schema, code table, and golden fixtures.
+
+Parse one JSON document per command instead of scraping log lines.
+
+Under `--output json`, every terminating command answers with exactly one schema-1 envelope on stdout. Long-running commands stream the same shape as [lifecycle frames](/docs/contracts/lifecycle-stream).
+
+From the release after 4.2.0, every JSON run ends with exactly one terminal frame. `extension --output json` with no command answers one `usage` frame with `E_ARGS` and exits `1`. A run stopped by `SIGINT` or `SIGTERM` before its command answered ends with one `stopped` frame that carries `E_INTERRUPTED` and `value.signal`, and exits `130` or `143`.
+
+## Envelope shape
+
+| Field | Type | Meaning |
+| - | - | - |
+| `schema` | `1` | The envelope version. Additive changes keep this number. |
+| `ok` | boolean | Whether the command succeeded. |
+| `command` | string | The command that produced this result. |
+| `status` | string | A short machine status, for example `ready`, `usage`, or `failed`. |
+| `value` | any or null | The command's payload. A failure can still carry one, `doctor` is the motivating case. |
+| `error` | object or null | Present when `ok` is false, see below. |
+| `warnings` | string\[] | Non-fatal notices. |
+| `truncated` | boolean | Optional. Set when a payload was cut to fit a size cap. |
+| `hint` | string | Optional. A next-step suggestion. |
+
+The `error` object:
+
+| Field | Type | Meaning |
+| - | - | - |
+| `code` | string | A stable `E_*` identifier from the [error code table](/docs/contracts/error-codes). Match on this. |
+| `message` | string | Free copy that may be rewritten at any time. Plain text with no glyph and no color codes. Never match on it. |
+| `name` | string | Optional. The originating error class name. From the release after 4.2.0, one rule holds across commands: a refusal that a command raises itself carries no `name`, a refusal from the argument parser names `CliError`, and a failure thrown during the run names its error class. A config file that fails to load (`E_CONFIG_LOAD`) and an unusable `package.json` (`E_PACKAGE_JSON_INVALID`) carry no `name` on any command. |
+| `engine` | string | Optional. The browser engine where the failure happened. |
+| `hint` | string | Optional. Remediation copy. |
+| `refs` | object | Optional. The actionable parts that the message names: `flag`, `command`, `path`, `version`. |
+| `details` | array | Optional. Present on a failed compile. One entry per compiler diagnostic, see Compile diagnostics below. |
+
+## Success and failure examples
+
+```json theme={null}
+{
+  "schema": 1,
+  "ok": true,
+  "command": "capabilities",
+  "status": "ok",
+  "value": {
+    "name": "extension",
+    "version": "4.1.3",
+    "envelopeSchema": 1,
+    "readySchemaVersion": 2,
+    "outputJsonCommands": [
+      "build",
+      "capabilities",
+      "create",
+      "dev",
+      "doctor",
+      "eval",
+      "inspect",
+      "install",
+      "logs",
+      "open",
+      "preview",
+      "publish",
+      "reload",
+      "start",
+      "storage",
+      "telemetry",
+      "uninstall"
+    ]
+  },
+  "error": null,
+  "warnings": []
+}
+```
+
+```json theme={null}
+{
+  "schema": 1,
+  "ok": false,
+  "command": "eval",
+  "status": "failed",
+  "value": null,
+  "error": {
+    "code": "E_TARGET_NOT_FOUND",
+    "message": "No tab matched the requested target.",
+    "hint": "List targets with `extension inspect --list-tabs`."
+  },
+  "warnings": []
+}
+```
+
+## Compile diagnostics
+
+A failed `build` frame and the dev stream's `compile-failed` frame carry `error.details`, one entry per compiler diagnostic, errors first. Each entry has this shape:
+
+| Field | Type | Meaning |
+| - | - | - |
+| `code` | string | Optional. The table code the diagnostic resolves to, for example `E_MODULE_NOT_FOUND`. A warning carries a `W_*` code from the release after 4.1.41. Absent when none does. |
+| `message` | string | The compiler text, ANSI-stripped. Free copy, never match on it. |
+| `file` | string | Optional. The source file, relative to the project root. |
+| `line` | integer | Optional. The line in that file when the compiler reports one. |
+| `column` | integer | Optional. The column on that line when the compiler reports one. |
+| `severity` | `"error"` or `"warning"` | Which kind of diagnostic this is. |
+| `name` | string | Optional. The compiler's error class name. |
+
+The list is capped at 20 entries. When the cap cuts it, the frame sets `truncated: true`.
+
+The error codes that can appear in `details` are the diagnostic rows of the [error code table](/docs/contracts/error-codes): `E_MODULE_NOT_FOUND`, `E_CONTENT_SCRIPT_SYNTAX`, `E_CSS_PARSE`, `E_ENTRY_NOT_FOUND`, `E_ASSET_MISSING`, `E_SCRIPT_DEP_MISSING`, `E_RESERVED_FOLDER`, `E_CSS_PREPROCESSOR_MISSING`, `E_CSS_DEAD_REF`, `E_LOCALES_LAYOUT`, `E_WAR_INVALID`, and `E_PERF_BUDGET`. Up to 4.2.0, `E_BACKGROUND_REQUIRED` could appear there too. A warning entry carries a code from the [warning code table](/docs/contracts/error-codes#warning-codes).
+
+This is `golden.build.compile.json` with its two messages shortened to their first line:
+
+```json theme={null}
+{
+  "schema": 1,
+  "ok": false,
+  "command": "build",
+  "status": "build-failed",
+  "value": null,
+  "error": {
+    "code": "E_COMPILE",
+    "message": "Build failed with errors",
+    "details": [
+      {
+        "code": "E_CONTENT_SCRIPT_SYNTAX",
+        "message": "Module build failed (from builtin:swc-loader): Syntax Error: Expression expected",
+        "file": "content/scripts.js",
+        "severity": "error",
+        "name": "ModuleBuildError"
+      },
+      {
+        "code": "E_MODULE_NOT_FOUND",
+        "message": "Module not found: Can't resolve './missing' in '/home/dev/my-extension'",
+        "file": "background.js",
+        "line": 1,
+        "column": 1,
+        "severity": "error"
+      }
+    ]
+  },
+  "warnings": [],
+  "hint": "Fix the error above and run build again."
+}
+```
+
+From the release after 4.2.0, a config file that fails to load (`E_CONFIG_LOAD`) and an unusable `package.json` (`E_PACKAGE_JSON_INVALID`) give the same frame on `build`, `dev`, `start`, and `preview`. `error` holds `code` and `message` only, with no `name`, and the top-level `hint` reads `Fix the error above and run <command> again.` On `preview`, the status is `failed`.
+
+A successful build keeps its warnings in the top-level `warnings` array. Each string there opens with `W_CODE: ` when a code resolves, for example `W_CSS_DEAD_REF: ...`, the same convention `logs` and `uninstall` already use. Releases up to 4.1.41 opened these strings with the `E_*` name. From the release after 4.1.41, a failed build's frame carries them too: each coded warning the build had, once, including those from a browser that built before the failure. The array is `[]` when there is none.
+
+## Where human copy goes
+
+The `EXTENSION_OUTPUT` environment variable is the machine-mode switch. When it is `json` or `ndjson`, frames own stdout and human copy moves aside:
+
+* Informational lines and warnings go quiet, or move to stderr where a stream needs them.
+* Error copy is never suppressed. It writes to stderr, so a launch failure stays visible while stdout stays parseable.
+* From the release after 4.1.41, a refusal while `build` or `dev` is still finding the project prints nothing on stderr.
+* For `build`, that also covers finding the browser. The frame on stdout is then the whole answer.
+* Every later failure, such as a config file that fails to load, also prints its human lines on stderr.
+
+Pipe stdout to your parser and keep stderr for humans. The two never mix.
+
+## Published contract artifacts
+
+The `extension-develop` package ships the contract as importable files under the `./contract/*` export:
+
+| Artifact | What it is |
+| - | - |
+| `extension-develop/contract/envelope.schema.json` | JSON Schema for the envelope. Its `$id` is `https://extension.js.org/contract/envelope-1.json`. |
+| `extension-develop/contract/codes.json` | The durable error-code table with `folded` and `legacy` mappings. |
+| `extension-develop/contract/golden.*.json` | Golden fixtures, one per command and status, for example `golden.dev.ready.json` and `golden.eval.target-not-found.json`. |
+
+Validate your consumer against the schema, and pin your tests to the golden fixtures. Codes may be added, never renamed or removed.
+
+## Next steps
+
+* Branch on failures with the [error code table](/docs/contracts/error-codes).
+* Follow long-running sessions with the [lifecycle stream](/docs/contracts/lifecycle-stream).

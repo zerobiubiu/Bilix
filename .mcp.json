@@ -2,11 +2,13 @@
   "mcpServers": {
     "extension-dev": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@extension.dev/mcp@latest"],
-      "env": {}
+      "command": "bunx",
+      "args": ["-y", "@extension.dev/mcp@latest", "--features=local", "--no-ship"],
+      "env": {
+        "EXTENSION_DEV_NO_SKILL": "1"
+      }
     },
-    "extensionjs": {
+    "extensionjs-docs": {
       "type": "http",
       "url": "https://extensionjs.mintlify.app/mcp"
     }

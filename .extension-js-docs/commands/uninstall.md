@@ -1,0 +1,146 @@
+# Uninstall command to remove managed browsers
+Source: https://extension.js.org/docs/commands/uninstall
+
+Remove managed browser runtimes from the Extension.js cache. Only affects browsers installed by Extension.js, not your system browsers.
+
+Use `uninstall` to remove managed browser runtimes from the Extension.js cache.
+
+> [!WARNING]
+>
+> `uninstall` removes browser runtimes that Extension.js downloaded into its
+> managed cache. It never removes your system browser, and it never removes an
+> extension installed in a browser. To remove a development extension, stop the
+> `dev` session. The extension was loaded into a managed browser profile, not
+> into your own browser profile.
+
+## When to use `uninstall`
+
+* You want to reclaim disk space from managed browsers you no longer need.
+* You are resetting a managed browser install to force a fresh download on next `install`.
+* You are cleaning up continuous integration (CI) caches or switching browser targets.
+
+## Canonical usage
+
+For a single browser, use the positional form:
+
+```bash npm theme={null}
+extension uninstall <browser>
+```
+
+```bash pnpm theme={null}
+extension uninstall <browser>
+```
+
+```bash yarn theme={null}
+extension uninstall <browser>
+```
+
+```bash bun theme={null}
+extension uninstall <browser>
+```
+
+```bash deno theme={null}
+extension uninstall <browser>
+```
+
+Use `--all` to remove every managed browser target.
+
+## Usage
+
+```bash npm theme={null}
+extension uninstall [browser-name] [options]
+```
+
+```bash pnpm theme={null}
+extension uninstall [browser-name] [options]
+```
+
+```bash yarn theme={null}
+extension uninstall [browser-name] [options]
+```
+
+```bash bun theme={null}
+extension uninstall [browser-name] [options]
+```
+
+```bash deno theme={null}
+extension uninstall [browser-name] [options]
+```
+
+## Arguments and flags
+
+| Flag / argument | What it does | Default |
+| - | - | - |
+| `[browser-name]` | Remove a single managed browser such as `chrome`, `chromium`, `edge`, or `firefox` | unset |
+| `--browser <browser>` | Explicit flag form of the browser argument | unset |
+| `--all` | Remove all managed browser runtimes from the Extension.js cache | disabled |
+| `--where` | Print the resolved cache root, or browser-specific managed paths | disabled |
+| `--output <pretty\|json>` | Result format. `json` prints a schema-1 envelope on stdout | `pretty` |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | From 4.4.3. How much the command prints. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+`--all` removes the same managed set that `install --browser all` creates: `chrome`, `chromium`, `edge`, and `firefox`.
+
+From the release after 4.2.0, `--all` together with a browser name, such as `extension uninstall chrome --all`, is refused with `E_ARGS` and status `usage`, and nothing is removed. Pass the names to remove those browsers, or `--all` alone to remove every browser.
+
+## Machine output with `--output json`
+
+`--output json` prints one schema-1 envelope on stdout:
+
+* A successful removal prints a `status: "uninstalled"` frame naming the target in `value`.
+* `--where` prints a `status: "located"` frame with the resolved paths in `value.paths`.
+* A failed removal prints `ok: false` with `error.code: "E_BROWSER_UNINSTALL"` before the process exits `1`.
+
+From the release after 4.1.41, `value` carries `browsers`, `all`, and a `results` array with one entry for each target. Each entry has `browser`, `removed`, `path` (the managed folder that was checked), and `outcome`:
+
+| `outcome` | Meaning |
+| - | - |
+| `removed` | The managed browser was removed. |
+| `absent` | The cache held no managed browser for this target. A folder without a browser is cleared quietly. |
+| `system` | Edge only. No managed Edge was found, and the system Edge at `systemPath` stays as it is. |
+| `failed` | The folder is still there. `reason` says why. |
+
+From the release after 4.2.0, a `failed` entry also carries `kind`, so a script can branch without reading `reason`:
+
+| `kind` | Meaning |
+| - | - |
+| `removal` | The removal was tried and failed, for example while a browser still runs from that folder. |
+| `permission` | Your user may not remove a file in the folder. `reason` names the folder that refused. |
+| `foreign` | The folder holds files that Extension.js did not put there, so it was left untouched. |
+| `installing` | An install of that browser is running, so the folder was left untouched. `reason` names its PID when known. |
+
+`uninstall` tries every target before it fails. The run exits `1` when any target fails, even when other targets were removed. A failed run still prints `value.results`, so a script can see which targets were removed. When no target was removed, the status is `noop` and the frame carries a `W_UNINSTALL_NOOP` warning.
+
+## Examples
+
+### Remove managed Chrome for Testing
+
+```bash theme={null}
+extension uninstall chrome
+```
+
+### Remove all managed browsers
+
+```bash theme={null}
+extension uninstall --all
+```
+
+### Show the managed uninstall path for Firefox
+
+```bash theme={null}
+extension uninstall firefox --where
+```
+
+## Best practices
+
+* **Use `--all` in CI teardown** to clean up managed browsers after test runs.
+* **Use `--where` first** to confirm what will be removed before scripting bulk uninstalls.
+
+## Behavior notes
+
+* If you set `EXT_BROWSERS_CACHE_DIR`, uninstall uses that custom cache root.
+
+## Next steps
+
+* Reinstall managed browsers with [`install`](/docs/commands/install).
+* Review browser targeting with [`dev`](/docs/commands/dev) and [`start`](/docs/commands/start).
+* Learn about [Running other browsers](/docs/browsers/running-other-browsers) with custom binary paths.

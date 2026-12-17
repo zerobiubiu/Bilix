@@ -1,0 +1,145 @@
+# Driving the CLI from an AI agent
+Source: https://extension.js.org/docs/workflows/driving-the-cli
+
+The playbook for agents that drive Extension.js: the capabilities handshake, machine output, the runtime attached gate, act verbs, and the --ai-help payload.
+
+Drive a real dev session end to end without parsing human output.
+
+This page is the playbook for AI agents and harnesses that operate the CLI itself. If you want an assistant that answers questions from the docs, see [AI access](/docs/ai-access) instead.
+
+The loop is four steps: handshake, start, gate, act. Every step reads a [machine contract](/docs/contracts/index), never terminal prose.
+
+[Extension.js: an agent drives the CLI](https://www.youtube-nocookie.com/embed/xSVgKCiJBIg?rel=0)
+
+## Step 1: handshake with capabilities
+
+Ask the engine what it speaks before you assume anything:
+
+```bash theme={null}
+extension capabilities
+```
+
+The command defaults to JSON, the only one that does. It answers with one envelope whose `value` is:
+
+```json theme={null}
+{
+  "name": "extension",
+  "version": "4.1.3",
+  "envelopeSchema": 1,
+  "readySchemaVersion": 2,
+  "outputJsonCommands": [
+    "build",
+    "capabilities",
+    "create",
+    "dev",
+    "doctor",
+    "eval",
+    "inspect",
+    "install",
+    "logs",
+    "open",
+    "preview",
+    "publish",
+    "reload",
+    "start",
+    "storage",
+    "telemetry",
+    "uninstall"
+  ]
+}
+```
+
+Check `envelopeSchema` and `readySchemaVersion` against what your parser expects. `outputJsonCommands` is read off the live registrations, so it never drifts from the release that you run.
+
+## Step 2: start a session with machine output
+
+```bash theme={null}
+npx extension@latest dev ./my-extension --browser=chromium --allow-control --output json
+```
+
+`--allow-control` unlocks the bounded act verbs (`storage`, `reload`, `open`, `inspect`). Add `--allow-eval` only when you need `extension eval`, it runs arbitrary code and writes a 0600 session token.
+
+Under `--output json` the command prints one `started` envelope once the session exists, then the session's lifecycle frames, and failures arrive as envelopes too. A run refused before the session exists prints only its failure envelope. Human copy moves to stderr, so stdout stays parseable.
+
+To follow the whole session frame by frame, set `EXTENSION_OUTPUT=ndjson` in the environment and read the [lifecycle stream](/docs/contracts/lifecycle-stream).
+
+## Step 3: gate on runtime attached
+
+Readiness has two phases, and acting too early is the most common agent failure:
+
+1. `ready.json` reports `status: "ready"`. This means compiled, nothing more.
+2. The contract carries `runtime: "attached"` and `executorAttachedAt`. Now the service worker is connected and can be driven.
+
+Block on phase 1 with a second process:
+
+```bash theme={null}
+npx extension@latest dev ./my-extension --wait --browser=chromium --output json
+```
+
+Then poll `dist/extension-js/chromium/ready.json` until `runtime` equals `"attached"` before you run any act verb. See [ready.json](/docs/contracts/ready-json) for the freshness and pid-liveness rules that keep you off stale contracts.
+
+## Step 4: act and read envelopes
+
+Every act verb takes `--output json` and answers with one schema-1 [result envelope](/docs/contracts/result-envelope):
+
+```bash theme={null}
+extension storage get --key lastClickedAt --browser=chromium --output json
+extension reload --context background --browser=chromium --output json
+extension open action --browser=chromium --output json
+extension navigate https://example.com/ --browser=chromium --output json
+extension logs --context content --output ndjson
+```
+
+`navigate` points a tab at a url through the extension itself, as a static
+`tabs` call rather than an eval, so it works on every engine including a
+Safari MV3 background that refuses eval. It reuses the active tab, takes
+`--tab <id>` for a specific one, and `--new-tab` (with `--background` to
+leave it unfocused) to open another. Firefox refuses privileged pages such
+as `about:newtab` and `about:config` from an extension's tabs API, so
+`navigate` answers `E_ARGS` for them there with a hint naming the rule, while
+`chrome://newtab/` opens on Chromium. Chromium refuses `javascript:` urls the
+same way, and the hint points at `eval` instead. Web urls and `about:blank`
+work on every engine. A `--tab` id no open tab carries answers
+`E_TARGET_NOT_FOUND` on every verb, with `inspect --list-tabs` as the way to
+find one.
+
+Branch on `ok` and `error.code`, never on `error.message`. The [error code table](/docs/contracts/error-codes) is stable across releases.
+
+## Discover the CLI with --ai-help
+
+`extension --ai-help --output json` prints a machine-readable self-description. Two mechanics matter to a caller:
+
+* `--ai-help` bypasses the argument parser. It runs before any subcommand parsing, so it works with otherwise-invalid invocations.
+* The payload can outgrow one pipe buffer, so the process drains stdout before it exits. Read until EOF.
+
+The payload shape:
+
+| Key | What it holds |
+| - | - |
+| `version` | The CLI version. |
+| `commands` | One entry per command: `name`, `summary`, `supportsSourceInspection`. |
+| `globalOptions` | One entry per global flag: `name`, `description`, plus `values` and `default` when constrained. |
+| `templates` | The scaffold catalog: `default`, `bundled`, `catalogUrl`, `names`, `groups`, and `notes`. |
+| `capabilities` | Behavior facts: `logger`, `managedDependencies`, `readyContract`, and `dockerAndContainers`. |
+| `examples` | Copy-pasteable invocations. |
+
+The `capabilities.readyContract` block names the contract paths, statuses, fields, and event types, so an agent can self-configure without this docs site.
+
+From the release after 4.2.0, its `eventTypes` list names every event that `events.ndjson` can carry, `browser_exited`, `browser_launch_failed`, and `restart_failed` included. Releases up to 4.2.0 listed only `compile_start`, `compile_success`, `compile_error`, and `shutdown`.
+
+## Give the agent the docs
+
+From 4.4.3, run [`extension docs`](/docs/commands/docs) once in the project. It saves the reference into `.extension-js-docs/` and adds a section to `AGENTS.md`, so the agent reads pages that match the installed CLI with no request per question. Run it again after an upgrade.
+
+## Rules that keep agents honest
+
+* Never parse pretty terminal output. Every fact that you need has a machine surface.
+* Verify `pid` liveness and contract freshness before trusting `ready.json`.
+* Join `ready.json`, `events.ndjson`, and `logs.ndjson` on `runId`.
+* Use `browserPid` from `ready.json` to tear the browser down, never process-name matching.
+* Treat unknown envelope fields as additive. The schema grows, it does not break.
+
+## Next steps
+
+* Keep the contract details open: [ready.json](/docs/contracts/ready-json) and [Result envelope](/docs/contracts/result-envelope).
+* Wire the same loop into CI with [CI templates](/docs/workflows/ci-templates).

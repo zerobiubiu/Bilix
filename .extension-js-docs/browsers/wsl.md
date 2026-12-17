@@ -1,0 +1,84 @@
+# Developing extensions under WSL
+Source: https://extension.js.org/docs/browsers/wsl
+
+Run Extension.js dev sessions inside WSL with a Linux browser, WSLg or headless mode, and see what E_NO_DISPLAY and a refused Windows .exe mean.
+
+Run the full Extension.js dev loop inside Windows Subsystem for Linux (WSL) with a Linux browser installed in the distribution.
+
+Extension.js detects WSL through the `WSL_DISTRO_NAME`, `WSL_INTEROP`, or `WSLENV` variables, or a Microsoft kernel signature.
+
+From 4.4.3, a session inside WSL launches Linux browsers only. A Windows browser started from WSL gets no control channel the session can reach, so Extension.js no longer falls back to one. Earlier versions started the Windows browser, and the session crashed or sat silent.
+
+## Install a Linux browser
+
+Install the browser inside the distribution, not on the Windows side. Extension.js checks the known Linux install locations. Examples are `/opt/google/chrome/chrome`, `/usr/bin/chromium`, `/snap/bin/chromium`, `/opt/microsoft/msedge/msedge`, and `/usr/bin/firefox`. A managed browser works too:
+
+```bash theme={null}
+npx extension@latest install chrome
+```
+
+## A window needs a display
+
+A headed browser draws its window on a display. WSLg provides one and sets `DISPLAY` and `WAYLAND_DISPLAY` for you. To enable WSLg, run `wsl --update` in Windows, then `wsl --shutdown`, and open the distribution again. An X server that `DISPLAY` points at works as well.
+
+When neither variable is set, a headed launch stops with `E_NO_DISPLAY` before any browser starts. The message names the two variables and how to continue:
+
+* `extension dev` keeps its server running and keeps rebuilding.
+* `extension start` and `extension preview` exit `1`.
+
+The same rule applies to any Linux session with no display, not only WSL.
+
+## Run headless without a display
+
+A headless browser draws nowhere, so it needs no display:
+
+```bash theme={null}
+EXTENSION_HEADLESS=1 npx extension@latest dev
+```
+
+## WSL1 cannot run Chrome or Edge
+
+WSL1 has no real Linux kernel, and Chrome and Edge need one to start. Under WSL1 they die at startup. When that happens, the message says so and gives two ways out:
+
+* Move the distribution to WSL2. Run `wsl --set-version <distro> 2` in Windows, and `wsl -l -v` lists the names.
+* Run Firefox headless, which works under WSL1:
+
+```bash theme={null}
+EXTENSION_HEADLESS=1 npx extension@latest dev --browser firefox
+```
+
+Nothing is refused up front. Extension.js reads WSL1 from the kernel release and adds those lines only after the browser has died.
+
+## A Windows .exe is refused
+
+A `--chromium-binary` or `--gecko-binary` that points at a Windows `.exe`, or a binary variable such as `CHROME_BINARY` that does, is refused with `E_BROWSER_BINARY_INVALID`. The message names the path and the flag or variable that set it. Point it at a Linux binary instead.
+
+## Load the build in the Windows browser by hand
+
+To use the browser on the Windows side, run without a launch and load the build yourself:
+
+```bash theme={null}
+npx extension@latest dev --no-browser
+```
+
+Then load `dist/<browser>` as an unpacked extension in that browser. Extension.js does not control a browser you load by hand, so reload the extension there after a rebuild.
+
+## The Chrome wrapper-script swap
+
+On Linux, `google-chrome` and its channel variants are shell wrapper scripts, not the real binary. The wrapper closes extra file descriptors when it execs Chrome, which breaks the `--remote-debugging-pipe` channel the dev session depends on.
+
+Under WSL with a display, Extension.js detects a wrapper by name (`google-chrome`, `google-chrome-stable`, `google-chrome-beta`, `google-chrome-dev`, `google-chrome-unstable`) and swaps it for the real binary at `/opt/google/chrome/chrome` when that file exists. Known install locations already list real binaries before wrappers for the same reason.
+
+## Shell aliases are not paths
+
+> [!WARNING]
+>
+> Extension.js launches browsers with `child_process.spawn`, which never reads
+> your shell configuration. A shell alias like `google-chrome=...` does not
+> exist for the launcher. Pass a real file path, or a wrapper script that is an
+> actual executable on disk.
+
+## Next steps
+
+* Choose a target in [Browsers available](/docs/browsers/browsers-available).
+* Point at custom binaries in [Running other browsers](/docs/browsers/running-other-browsers).

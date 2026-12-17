@@ -1,0 +1,295 @@
+# CSS, Sass, and Less in browser extensions
+Source: https://extension.js.org/docs/implementation-guide/css
+
+Style extension pages and content scripts with CSS, Sass, or Less. Extension.js routes styles by context and handles reload behavior automatically.
+
+Extension.js supports plain CSS plus Sass and Less preprocessors with no setup. It routes styles differently for page contexts (popup, options, side panel) and content-script contexts.
+
+Page styles ship as linked assets. In a content script, where a style applies depends on how you reference it. The content script section on this page lists each route.
+
+## Template examples
+
+### `content-sass`
+
+![content-sass template screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/content-sass/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=b7222f4abc0068d1220d00b97477f07b)
+
+Content script with Sass styling injected into web pages.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=content-sass
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=content-sass
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=content-sass
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=content-sass
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=content-sass
+```
+
+Repository: [extension-js/templates/content-sass](https://github.com/extension-js/templates/tree/main/examples/content-sass)
+
+### `content-custom-font`
+
+![content-custom-font template screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/content-custom-font/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=8285de22f6f479b4cb07192eefeff548)
+
+Content script demonstrating custom font loading through CSS.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=content-custom-font
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=content-custom-font
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=content-custom-font
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=content-custom-font
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=content-custom-font
+```
+
+Repository: [extension-js/templates/content-custom-font](https://github.com/extension-js/templates/tree/main/examples/content-custom-font)
+
+## CSS capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Multi-context styling | Use one authoring model for pages and content scripts |
+| Sass/Less compilation | Compile Sass/Less when dependencies are present |
+| Context-aware output | Emit page CSS and content-script CSS to correct targets |
+| Dev update flow | Apply style updates through hot module replacement (HMR)/remount when supported |
+
+## Where to reference CSS
+
+* `manifest.json` (`content_scripts[].css`)
+* HTML files (`<link rel="stylesheet" href="...">`)
+* Script imports (`import "./styles.css"`, including Sass/Less when enabled). In a content script, this import styles nothing by itself.
+
+## CSS support
+
+Manifest CSS entries:
+
+| Manifest field | File type expected |
+| - | - |
+| `content_scripts.css` | `.css`, `.scss`, `.sass`, `.less` |
+
+## Example: CSS in `manifest.json`
+
+```json theme={null}
+{
+  "manifest_version": 3,
+  "name": "My Extension",
+  "version": "1.0.0",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "css": ["./styles/content.css"],
+      "js": ["./scripts/content.ts"]
+    }
+  ]
+}
+```
+
+## Example: CSS in extension page scripts
+
+```ts theme={null}
+import "./styles/popup.scss";
+```
+
+## Styles in a content script
+
+In a content script, a plain `import "./styles.css"` evaluates to the stylesheet as a `data:` URL. It styles nothing by itself. Sass and Less imports behave the same.
+
+Extension.js places that sheet for you in one case only. The import must be in the entry file of a declared content script, and the script must mark a host with `data-extension-root`. The sheet then goes into the shadow root of that host. See [Shadow DOM](/docs/implementation-guide/shadow-dom).
+
+To style the page itself, use one of these routes:
+
+| What you write | Where it works |
+| - | - |
+| A sheet listed under `content_scripts[].css` in the manifest | Declared content scripts |
+| A CSS module, `import styles from "./x.module.css"` | Declared content scripts |
+| `import href from "./styles.css"`, set on a `<link rel="stylesheet">` | Declared content scripts and `scripts/` files |
+
+The last route reads the value of the import and places it:
+
+```ts theme={null}
+import href from "./styles.css";
+
+export default function main() {
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = href;
+  document.head.appendChild(link);
+
+  return () => link.remove();
+}
+```
+
+A `scripts/` file that you inject at runtime gets no automatic placement. Read the value and set it on a `<link>` there.
+
+From the release after 4.1.39, the build prints a warning for a side-effect style import that nothing places.
+
+### A page with a strict style policy
+
+A page's Content Security Policy (CSP) also decides what a content script's own DOM calls can do. The answer depends on the world that the script runs in. On a page that sends `style-src 'self'`:
+
+| The script's own call | Isolated world | MAIN world |
+| - | - | - |
+| `fetch(href)` | Answers | Answers |
+| A `<style>` element that holds the fetched text | Applies | Refused |
+| A `<link>` to the `data:` URL | Applies | Refused |
+| A `<link>` to a web accessible extension file | Applies | Applies |
+| A constructed sheet in `adoptedStyleSheets` | Applies | Applies |
+
+These results were measured on Chrome 151 and Firefox 160, in `dev` and in a production build. A `<style>` element inside a shadow root is refused the same way as one in the document.
+
+On a page that sends `default-src 'self'`, `fetch(href)` is refused too. That holds in the MAIN world on both browsers, and in the isolated world on Firefox.
+
+The build cannot see the policy of a page that the script will visit. It changes none of these calls and prints no warning. A MAIN world script that must work under such a policy reads the sheet out of the URL, with no request, and adopts it:
+
+```ts theme={null}
+import href from "./panel.css";
+
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(decodeURIComponent(href.slice(href.indexOf(",") + 1)));
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+```
+
+For an `@import` in an injected style sheet and for an injected sheet in `public/`, see [Runtime-loaded files](/docs/implementation-guide/background#runtime-loaded-files).
+
+## Web fonts in a content script
+
+A content script that renders into a shadow root cannot load a webfont through
+CSS alone. Two platform rules get in the way, and both are silent.
+
+**A `@font-face` inside a shadow root never applies.** Font faces resolve against
+the document's font set, not the shadow tree, so Chrome ignores the rule and
+falls back without an error. Measured on the `content-custom-font` template
+before it was fixed: `document.fonts` was empty, zero font requests fired, and
+text set in `"Momo Signature", cursive` measured the same width as bare
+`cursive`.
+
+**A root-absolute `url()` in an injected stylesheet resolves against the host
+page.** `url(/fonts/Momo.woff2)` inside a stylesheet injected into `example.com`
+requests `https://example.com/fonts/Momo.woff2`, not the extension's copy.
+
+Register the face on the page's own font set instead, from a URL that names the
+extension, and remove it when the content script tears down:
+
+```js theme={null}
+export default function initial() {
+  const rootDiv = document.createElement("div");
+  document.body.appendChild(rootDiv);
+  const shadowRoot = rootDiv.attachShadow({ mode: "open" });
+
+  const customFace = new FontFace(
+    "Momo Signature",
+    `url("${chrome.runtime.getURL("fonts/MomoSignature-Regular.woff2")}")`,
+  );
+
+  customFace
+    .load()
+    .then((face) => document.fonts.add(face))
+    .catch(() => {
+      // Ignore
+    });
+
+  return () => {
+    document.fonts.delete(customFace);
+    rootDiv.remove();
+  };
+}
+```
+
+The font file must be reachable from the page, so declare it in
+`web_accessible_resources`:
+
+```json theme={null}
+{
+  "web_accessible_resources": [
+    {
+      "resources": ["fonts/*.woff2"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
+```
+
+Once the face is on `document.fonts`, the shadow tree can use it by name in an
+ordinary `font-family` rule. The working version lives in
+[content-custom-font](https://github.com/extension-js/templates/tree/main/examples/content-custom-font).
+
+## Import a stylesheet as a URL
+
+From the release after 4.1.41, a `?url` import outside a content script gives you the URL of the compiled sheet:
+
+```ts theme={null}
+import href from "./panel.css?url";
+```
+
+The build compiles the sheet and ships it as a file of its own under `assets/`. A relative `url()` or `@import` in that sheet cannot follow it there, and one warning lists those addresses. Move those files into `public/` and name them from the root, or import the stylesheet without `?url`.
+
+## Output behavior by context
+
+| Context | Output behavior |
+| - | - |
+| HTML/page contexts | Extension.js bundles CSS with page entries (`feature.css`) |
+| Content scripts | Extension.js emits CSS as `content_scripts/[name].css` assets and rewrites the manifest to match |
+
+Extension.js splits contexts automatically based on which entrypoint imports the CSS.
+
+From the release after 4.1.41, a content script stylesheet ships with the rules of every project `.css` file it imports. The import's media, supports, or layer condition is kept. A content script sheet loads from a `data:` URL, where the browser fetches no relative import. Package and remote imports stay as written. A sheet outside the project or a private file is not brought in, and the build warns with the file. An `@import` that still sits in the sheet after every tool ran warns that its rules will not load.
+
+From the release after 4.1.41, Extension.js compiles every stylesheet with its own rules, and those win over your config. A `type` that your config sets for `.css`, `.scss`, `.sass`, or `.less` files is not applied. One warning says so. Remove `type` from the rule. Import the stylesheet with `?url` for its file URL, or with `?raw` for its text.
+
+When a production build minifies a sheet, Extension.js compares the result with the sheet before minification. A sheet that lost a rule ships as authored, with a warning that names what was dropped. From the release after 4.1.41, this check runs only when the build minifies, so `dev` skips it. From 4.2.0, that warning carries the code `W_CSS_PARSE`.
+
+A `url()` that names a file that exists nowhere in the project warns with `W_CSS_DEAD_REF`, and the rest of the sheet ships. The browser answers that address with a 404. Set `EXTENSION_STRICT_REFS=true` to fail the build on it with `E_CSS_DEAD_REF`.
+
+From the release after 4.2.0, a `url()` that the bundler cannot resolve, such as a bare name with no extension or a scoped package path that is not installed, reports the same `W_CSS_DEAD_REF`, and `EXTENSION_STRICT_REFS=true` fails the build on it with `E_CSS_DEAD_REF`. Releases up to 4.2.0 reported it as `W_ASSET_MISSING`, and strict refs did not fail on it.
+
+## Development behavior
+
+* Content script CSS imports participate in the content-script HMR/remount flow.
+* Extension.js adds a dev helper script to CSS-only content script entries so it can propagate updates.
+* Page CSS follows normal page HMR pipeline behavior.
+* A manifest edit reloads the whole extension. An edit to the content script entries in the manifest also restarts the compiler of the dev session, with no action from you.
+
+## Modules and preprocessors
+
+* CSS Modules work best in extension page contexts.
+* Extension.js enables Sass/Less support when you install the related dependencies.
+* If a project references `.scss`/`.less` files but the preprocessor is not installed, `extension dev` warns and copies the source through uncompiled. Browsers treat that uncompiled source as broken CSS and render those surfaces unstyled. From 4.4.3, `extension build` fails with "This Sass/SCSS file was not compiled." and the command that installs the preprocessor.
+* Extension.js runs PostCSS automatically when it detects a PostCSS configuration in your project, or when you configure it explicitly.
+
+## Best practices
+
+* Keep content-script styles intentionally scoped to reduce host-page collisions.
+* Prefer component-local module styles for extension page UIs.
+* Keep preprocessor and PostCSS configurations explicit to avoid unintended changes to your build setup over time.
+* Validate CSS paths referenced by manifest fields in continuous integration (CI).
+
+## Next steps
+
+* Understand update outcomes in [dev update behavior](/docs/workflows/dev-update-behavior).
+* Learn more about [CSS Modules](/docs/languages-and-frameworks/css-modules).
+* Learn more about [PostCSS integration](/docs/integrations/postcss).
+
+## Video walkthrough
+
+[Extension.js: Content Custom Font template](https://www.youtube-nocookie.com/embed/IAbckjfGO5Y?rel=0)

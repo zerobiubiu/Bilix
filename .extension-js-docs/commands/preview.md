@@ -1,0 +1,286 @@
+# Preview command to launch built extensions
+Source: https://extension.js.org/docs/commands/preview
+
+Launch an already-built extension for production-like manual testing without recompiling. Load unpacked output and run the browser launcher flow.
+
+Launch an already-built extension output for production-like manual testing.
+
+`preview` does not compile your project. It loads an existing unpacked extension root and runs the browser launcher flow.
+
+## When to use `preview`
+
+* Running existing build output without rebuilding.
+* Comparing packaged behavior across browser targets quickly.
+* Debugging runtime issues tied to production artifacts rather than dev/watch mode.
+
+## Preview command capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Build-output validation | Test real production artifacts without rebuilding |
+| Browser-target checks | Run compiled output against selected browser targets |
+| Runner control | Launch or skip browser runner based on workflow needs |
+| Fast manual QA | Verify packaging-ready behavior quickly before release |
+
+> `preview` is run-only. It prefers `dist/<browser>` when that output exists. You can also point it at another unpacked extension folder that already contains a `manifest.json`.
+
+## Usage
+
+```bash npm theme={null}
+extension preview [project-path] [options]
+```
+
+```bash pnpm theme={null}
+extension preview [project-path] [options]
+```
+
+```bash yarn theme={null}
+extension preview [project-path] [options]
+```
+
+```bash bun theme={null}
+extension preview [project-path] [options]
+```
+
+```bash deno theme={null}
+extension preview [project-path] [options]
+```
+
+If you omit the path, Extension.js uses the current working folder.
+
+## How `preview` chooses what to run
+
+`preview` checks these locations in order:
+
+1. `--output-path <dir>` when you pass it. It wins over everything else.
+2. `dist/<browser>` for the selected browser target.
+3. The provided project path or current working folder.
+
+The folder needs to contain an unpacked extension with a `manifest.json`. It does not matter whether a build ran in the same command.
+
+## Arguments and flags
+
+| Flag | Alias | What it does | Default |
+| - | - | - | - |
+| `[path]` | - | Preview built extension from a project path. | `process.cwd()` |
+| `--browser <browser>` | - | Browser/engine target (`chromium`, `chrome`, `edge`, `firefox`, etc.). | `commands.preview.browser`, else `chromium` |
+| `--profile <path\|boolean>` | - | Browser profile path or boolean profile mode. | fresh profile |
+| `--chromium-binary <path>` | - | [Custom Chromium-family binary path](/docs/browsers/running-other-browsers). From the release after 4.3.0, with no `--browser` it keeps the browser name `chromium`, and a `--browser` of another engine fails with `E_INVALID_OPTION`. | managed install, then system install |
+| `--gecko-binary <path>` | `--firefox-binary` | [Custom Gecko-family binary path](/docs/browsers/running-other-browsers). From the release after 4.3.0, with no `--browser` it runs `gecko-based`, and a `--browser` of another engine fails with `E_INVALID_OPTION`. | managed install, then system install |
+| `--starting-url <url>` | - | Starting URL in launched browser. | unset |
+| `--no-open` | - | Launch the browser, but do not open a tab for your extension. The browser still starts and loads it. See [stop the browser from launching](#stop-the-browser-from-launching). | a tab opens on launch |
+| `--no-browser` | - | Stop the browser from launching. See [stop the browser from launching](#stop-the-browser-from-launching). | browser launch enabled |
+| `--port <port>` | - | Seeds the browser's debugging port, which listens on this value plus 100. | browser listens on `9222` |
+| `--extensions <list>` | - | Comma-separated companion extensions or store URLs. | unset |
+| `--allow-control` | - | Open the agent-bridge control channel on the previewed build for the act verbs (`storage`, `reload`, `open`). The browser loads a copy of the build with the control producer added, the build folder is unchanged. | disabled |
+| `--allow-eval` | - | Also enable `extension eval` on the previewed build. Implies `--allow-control` and writes a `0600` session token. | disabled |
+| `--host <host>` | - | Host the control channel binds to under `--allow-control` or `--allow-eval`. Nothing else listens on it. | `127.0.0.1` |
+| `--output-path <dir>` | - | Existing unpacked extension directory to run. | `dist/<browser>` when available |
+| `--output <pretty\|json>` | - | Result format. `json` prints a schema-1 envelope on stdout. | `pretty` |
+| `--debug` | - | Enable maintainer diagnostics. | disabled |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | - | From 4.4.3. How much the command prints. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+On Firefox, `--starting-url` opens after the add-on installs, so your `document_start` content scripts run on that page. From the release after 4.1.39, it no longer replaces a tab that your extension opened.
+
+On Chromium browsers such as Chrome and Edge, from 4.4.1, `--starting-url` opens in a new tab once the extension's background is up, and the launch tab closes. A tool that held the launch tab's CDP target id finds that target gone.
+
+`--author` and `--author-mode` are hidden, deprecated aliases for `--debug`.
+
+## Browser support
+
+`preview` has no Safari path. Passing `--browser safari` (or `webkit-based`) exits with `E_COMMAND_UNSUPPORTED_FOR_TARGET`. Safari is a supported browser, but this command cannot launch it. The reason is measured. Safari's WebDriver route does load an unpacked folder, and the background even runs, but Safari grants the extension zero host origins. Content scripts never inject, and no API call can grant the access afterwards. Use [`dev`](/docs/commands/dev) or [`build`](/docs/commands/build) for Safari targets.
+
+`preview` also refuses `chromium-emulator` and exits with `E_UNSUPPORTED_BROWSER`. The emulated Chromium page reads your build from the dev server, which `preview` does not run. Use [`dev`](/docs/commands/dev#emulated-chromium) for that target.
+
+## Remote URLs and light mode
+
+When the path argument is a remote `http(s)` URL, `preview` sets `EXTJS_LIGHT=1` automatically. This runs the launch in light mode for downloaded extensions. Set `EXTJS_LIGHT` yourself beforehand to override this behavior.
+
+Under `--output json`, the download progress lines go to stderr, so stdout holds only the result frame.
+
+### Where a remote archive lands
+
+A remote archive is unpacked into your cache, not into the folder you ran the command from. The folder is named after the URL path, with a short digest, so one archive always lands in the same place:
+
+| Platform | Cache folder |
+| - | - |
+| macOS | `~/Library/Caches/extension.js/previews/<key>` |
+| Linux | `~/.cache/extension.js/previews/<key>` |
+| Any | `$XDG_CACHE_HOME/extension.js/previews/<key>` when `XDG_CACHE_HOME` is set |
+
+A second run of the same URL reuses the copy without downloading it again, and says so. Delete the folder to download it again. The query string of the URL, where a share token lives, is not part of the key and is never written to disk.
+
+Pass `--output-path <dir>` to unpack into a folder of your choice instead. A folder that is already there, and was not unpacked from this URL, is refused with `E_DESTINATION_NOT_EMPTY` and left as it is.
+
+A link copied from a terminal that wrapped it can carry spaces inside the token. `preview` removes them and says so before the download. A 401 or 403 from the server is reported as a refused link, with the token's expiry when it carries one, under `E_REMOTE_ACCESS_DENIED`.
+
+## Stop the browser from launching
+
+Two flags sound alike and do different things:
+
+| You want | Flag | What happens |
+| - | - | - |
+| No browser at all | `--no-browser` | No browser process starts. `preview` writes its readiness metadata. |
+| A browser, but no tab opened for your extension | `--no-open` | The browser starts and loads your extension. No tab is opened for it. |
+
+```bash theme={null}
+# Stop the browser launch.
+npx extension@latest preview --no-browser
+
+# Launch the browser without opening a tab for the extension.
+npx extension@latest preview --no-open
+```
+
+`--no-browser` also has a config form, `commands.preview.noBrowser: true`, and an environment form, `EXTENSION_CLI_NO_BROWSER=1`. `dev`, `start`, and `preview` all accept both flags.
+
+From the release after 4.1.41, `extension.config.js` in `preview` and `start` sees the production env files and the previewed browser's files, such as `.env.firefox`, when you pass `--browser`. See [Environment variables](/docs/features/environment-variables#how-it-works).
+
+## Automation metadata
+
+`preview` writes readiness metadata to:
+
+* `dist/extension-js/<browser>/ready.json`
+
+A folder with no project around it, such as a copied build folder, keeps this metadata inside itself, at `<folder>/dist/extension-js/`. Extension.js adds a `README.md` that says what the folder holds and a `.gitignore` that keeps it out of commits.
+
+For `--no-browser` flows, this provides deterministic command state:
+
+* `starting` while command initializes
+* `ready` when run-only validation is complete
+* `error` when required output is missing or startup fails
+* `runId` and `startedAt` for session correlation in scripts/agents
+
+From the release after 4.1.41, sessions started at the same time each get their own debugging port. Read `cdpPort` or `rdpPort` from `ready.json` instead of assuming 9222. `cdpPort` is on the record when the card prints.
+
+From the release after 4.1.39, with `--allow-control` or `--allow-eval`, the status stays `starting` until the extension's background connects or 10 seconds pass. Read `executorAttachedAt` to know that an act verb can run. See [the ready.json contract](/docs/contracts/ready-json#sessions-that-take-act-verbs-hold-ready).
+
+From the release after 4.1.39, a refusal from such a session names `extension preview` as the command to restart. A build with no background script or service worker cannot be controlled: the session warns at startup, and every act verb answers that the build has no background. See [Refusals on a start or preview session](/docs/debugging#refusals-on-a-start-or-preview-session).
+
+After the session ends, an act verb says so and prints the `extension preview` command that starts it again. See [When the session has ended](/docs/debugging#when-the-session-has-ended).
+
+`preview` does not provide a `--wait` gate flag. For `preview` automation, consume `ready.json` directly.
+
+### Machine output with `--output json`
+
+`--output json` prints one schema-1 envelope on stdout:
+
+* A successful run prints a `status: "ready"` frame. Its `value` carries the list of previewed browsers, plus `projectPath` when you passed a path argument.
+* From the release after 4.2.0, the `ready` frame also carries `noBrowser`. `browsers` names the browsers that the run was for, and `noBrowser: true` says that none was launched, as in the `dev` and `start` frames.
+* From the release after 4.2.0, `SIGINT` or `SIGTERM` ends the stream with one `stopped` frame that carries `E_INTERRUPTED`, `value.signal`, and `value.browsers`, and the run exits `0`. See [Lifecycle stream](/docs/contracts/lifecycle-stream).
+* A project path that does not exist prints `ok: false` with `status: "usage"` and `error.code: "E_PROJECT_NOT_FOUND"`. A folder with no manifest prints the same status with `E_MANIFEST_NOT_FOUND`. Neither frame carries a hint.
+* When the project exists but the output path holds no unpacked extension, the frame is `ok: false` with `status: "not-found"` and `error.code: "E_PREVIEW_NO_DIST"`. Its hint says to run `extension build` first.
+* A bad `--chromium-binary` or `--gecko-binary` pin prints `ok: false` with `status: "usage"` and `error.code: "E_BROWSER_BINARY_INVALID"`. That covers a path that does not exist, a file that is not executable, and a binary that does not answer its version probe within 10 seconds. The command ends and leaves nothing running.
+* From 4.4.3, on Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set, a headed launch exits `1` with `E_NO_DISPLAY` before any browser is started. Set `EXTENSION_HEADLESS=1` or run under a display server. See [Developing extensions under WSL](/docs/browsers/wsl).
+* A remote URL that gives no usable archive prints `ok: false` with `status: "failed"`. The code is `E_REMOTE_ZIP_INVALID` for a reply that is not a ZIP archive, a damaged one, or one with an entry outside its folder, `E_REMOTE_FETCH_TIMEOUT` for a timeout, `E_REMOTE_ACCESS_DENIED` for a 401 or 403, and `E_REMOTE_DOWNLOAD` for a refused connection or any other HTTP error.
+* A browser that cannot start prints `ok: false` with `status: "failed"`. The code is `E_BROWSER_LAUNCH` when the binary is executable but the system cannot start it or Firefox exits before its debugger answers, and `E_BROWSER_CONNECT` when Firefox runs but its debugger never answers. A config file that fails to load prints the same status with `E_CONFIG_LOAD`.
+* From the release after 4.1.41, a browser that refuses to load the extension prints `ok: false` with `status: "load-refused"` and `error.code: "E_EXTENSION_LOAD_REFUSED"`. `preview` stops the browser and exits `1`. See [Manifest refusals](/docs/debugging/manifest-refusals#what-a-refused-load-prints).
+* Other failures print `ok: false` with `status: "failed"` before the process exits `1`.
+
+## Logging flags
+
+These flags are experimental and may change between minor releases.
+
+| Flag | What it does | Default |
+| - | - | - |
+| `--logs <off\|error\|warn\|info\|debug\|trace\|all>` | Minimum log level. | `off` |
+| `--log-context <list\|all>` | Context filter (`background`, `content`, `page`, `popup`, `options`, `sidebar`, `devtools`, `newtab`, `history`, `bookmarks`). | `all` |
+| `--log-format <pretty\|json\|ndjson>` | Logger output format. | `pretty` |
+| `--no-log-timestamps` | Disable timestamps in pretty mode. | timestamps enabled |
+| `--no-log-color` | Disable color in pretty mode. | color enabled |
+| `--log-url <pattern>` | Filter log events by URL substring/regex. | unset |
+| `--log-tab <id>` | Filter log events by tab ID. | unset |
+
+## Shared global options
+
+Also supports [Global flags](/docs/workflows/global-flags).
+
+## Examples
+
+### Previewing a local extension
+
+[Extension.js: extension preview](https://www.youtube-nocookie.com/embed/-awORl1WfFQ?rel=0)
+
+```bash npm theme={null}
+npx extension@latest preview ./my-extension
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest preview ./my-extension
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest preview ./my-extension
+```
+
+```bash bun theme={null}
+bunx extension@latest preview ./my-extension
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest preview ./my-extension
+```
+
+### Previewing in Edge and Chrome
+
+```bash npm theme={null}
+npx extension@latest preview ./my-extension --browser=edge,chrome
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest preview ./my-extension --browser=edge,chrome
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest preview ./my-extension --browser=edge,chrome
+```
+
+```bash bun theme={null}
+bunx extension@latest preview ./my-extension --browser=edge,chrome
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest preview ./my-extension --browser=edge,chrome
+```
+
+### Preview without launching the browser
+
+```bash npm theme={null}
+npx extension@latest preview ./my-extension --no-browser
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest preview ./my-extension --no-browser
+```
+
+```bash yarn theme={null}
+yarn dlx extension@latest preview ./my-extension --no-browser
+```
+
+```bash bun theme={null}
+bunx extension@latest preview ./my-extension --no-browser
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest preview ./my-extension --no-browser
+```
+
+## Behavior notes
+
+* `preview` is run-only and never compiles the project.
+* `preview` prefers existing build output (`dist/<browser>`) but can fall back to another unpacked extension root.
+* `preview` does not run watch mode or hot module replacement (HMR).
+* From the release after 4.1.41, if the browser refuses the extension, `preview` stops the browser and exits with code `1`. See [Manifest refusals](/docs/debugging/manifest-refusals#what-a-refused-load-prints).
+* For scripts/agents, rely on `ready.json` and avoid parsing terminal output.
+
+## Best practices
+
+* Run `build` before `preview` when testing a fresh production artifact.
+* Pass the project path argument when your unpacked extension lives outside the default project output.
+* Use `--browser` to verify behavior across targets before packaging.
+
+## Next steps
+
+* Build and launch in one step with [`start`](/docs/commands/start).
+* Generate production artifacts with [`build`](/docs/commands/build).
+* Configure shared defaults in [`extension.config.js`](/docs/features/extension-configuration).
+* Review configuration env loading behavior in [Environment variables](/docs/features/environment-variables#how-it-works).

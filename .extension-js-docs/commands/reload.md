@@ -1,0 +1,76 @@
+# Reload command for extension contexts
+Source: https://extension.js.org/docs/commands/reload
+
+Reload the background worker, a content script tab, or a page of a running Extension.js dev session on demand, from the terminal or a script.
+
+Reload a running extension or tab on demand.
+
+The [`dev`](/docs/commands/dev) session already reloads automatically when files change. `reload` is for the cases automatic reload cannot see: state you mutated by hand, a wedged service worker, or a test that needs a clean context between runs.
+
+The session must run with the control channel unlocked: start it with `extension dev --allow-control`. A refusal names the missing flag.
+
+## When to use `reload`
+
+* The background worker holds bad in-memory state and you want a clean restart.
+* A script seeded storage or triggered a flow and needs a fresh context afterward.
+* You changed something outside the watcher's view and want to force a re-read.
+
+## Usage
+
+```bash npm theme={null}
+extension reload [project-path] [options]
+```
+
+```bash pnpm theme={null}
+extension reload [project-path] [options]
+```
+
+```bash yarn theme={null}
+extension reload [project-path] [options]
+```
+
+```bash bun theme={null}
+extension reload [project-path] [options]
+```
+
+```bash deno theme={null}
+extension reload [project-path] [options]
+```
+
+## Arguments and flags
+
+| Flag | What it does | Default |
+| - | - | - |
+| `[project-path]` | Path to the extension project root. | `process.cwd()` |
+| `--context <context>` | What to reload: `background`, `content`, or `page`. | `background` |
+| `--url <glob\|substring>` | For `content`/`page`: the document to target, resolved to its tab. | unset |
+| `--tab <id>` | For `content`/`page`: a specific tab. Without it, the `--url` match wins, else the active tab. | active tab |
+| `--browser <browser>` | Which session to target (`chrome`, `chromium`, `edge`, `firefox`, `safari`). | `chromium` |
+| `--timeout <ms>` | Command timeout in milliseconds. | `5000` |
+| `--output <pretty\|json>` | Output format (`json` wraps the result in the schema-1 envelope). | `pretty` |
+| `--verbosity <silent\|error\|warn\|info\|debug>` | From 4.4.3. How much the command prints. What you asked for prints at every level. See [Verbosity](/docs/workflows/global-flags#verbosity). | `info` |
+
+## What each context reloads
+
+* `background` restarts the extension itself, which restarts the service worker and re-reads the manifest.
+* `content` reloads the tab that hosts the targeted content script, so the script re-injects.
+* `page` reloads the targeted tab as a plain page reload.
+
+Find numeric tab ids with [`inspect --list-tabs`](/docs/commands/inspect#the-discovery-loop) when the active tab is not the one you want.
+
+## Failure modes
+
+* No session for the browser: `E_SESSION_NOT_FOUND`, with the exact `extension dev --allow-control` command to run.
+* From the release after 4.1.39, a session that has ended answers `E_SESSION_NOT_FOUND` too, and the message prints the command that starts it again. See [When the session has ended](/docs/debugging#when-the-session-has-ended).
+* Session running without `--allow-control`: the connection is refused and the error names the flag.
+* A `--tab` id that no longer exists: `E_TARGET_NOT_FOUND`.
+* The call outlived `--timeout`: `E_TIMEOUT`.
+
+The exit code is `0` on success and `1` on any failure. Machine consumers should read the envelope from `--output json` (see [Result envelope](/docs/contracts/result-envelope)).
+
+## Next steps
+
+* Understand what automatic reload already covers in [Reload and HMR](/docs/features/reload-and-hmr).
+* Verify the reloaded context came back clean with [`logs`](/docs/commands/logs) or [`inspect`](/docs/commands/inspect).
+* Diagnose a session that refuses the call with [`doctor`](/docs/commands/doctor).
+* Read the wider debugging workflow in [Debugging](/docs/debugging).

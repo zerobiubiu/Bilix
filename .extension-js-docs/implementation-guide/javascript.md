@@ -1,0 +1,147 @@
+# JavaScript and TypeScript in extensions
+Source: https://extension.js.org/docs/implementation-guide/javascript
+
+Ship JavaScript and TypeScript across background, content scripts, and UI pages with one Extension.js pipeline powered by Rspack and SWC transforms.
+
+Ship extension behavior across background, content scripts, and UI pages with one JavaScript/TypeScript pipeline.
+
+Extension.js collects script entrypoints from `manifest.json`, HTML pages, and special folders. It compiles them with the default SWC (Speedy Web Compiler)-based setup.
+
+## Template examples
+
+### `javascript`
+
+![javascript template screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/javascript/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=380c808309116e595747eb6997ed09d8)
+
+Vanilla JavaScript extension with a sidebar panel and a content script.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=javascript
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=javascript
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=javascript
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=javascript
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=javascript
+```
+
+Repository: [extension-js/templates/javascript](https://github.com/extension-js/templates/tree/main/examples/javascript)
+
+### `content`
+
+![content template screenshot](https://mintcdn.com/extensionjs/VCnDd7fX2Nza24SE/images/examples/content/screenshot.png?fit=max\&auto=format\&n=VCnDd7fX2Nza24SE\&q=85\&s=38b87862f852f3bed8473d947bd472ea)
+
+Vanilla JavaScript content script injected into web pages.
+
+```bash npm theme={null}
+npx extension@latest create my-extension --template=content
+```
+
+```bash pnpm theme={null}
+pnpx extension@latest create my-extension --template=content
+```
+
+```bash yarn 2+ theme={null}
+yarn dlx extension@latest create my-extension --template=content
+```
+
+```bash bun theme={null}
+bunx extension@latest create my-extension --template=content
+```
+
+```bash deno theme={null}
+deno run -A npm:extension@latest create my-extension --template=content
+```
+
+Repository: [extension-js/templates/content](https://github.com/extension-js/templates/tree/main/examples/content)
+
+## JavaScript capabilities
+
+| Capability | What it gives you |
+| - | - |
+| Shared JS/TS pipeline | Compile extension scripts with one default transformer setup |
+| Entrypoint discovery | Load script entries from manifest, pages, and special folders |
+| Runtime-safe outputs | Emit predictable script artifacts for each extension context |
+| Path normalization | Rewrite supported extension-path literals to output-safe paths |
+
+## Supported script entrypoints
+
+| Manifest field | File type expected |
+| - | - |
+| `background.service_worker` | `.js`, `.ts`, `.mjs`, `.tsx` |
+| `background.scripts` | `.js`, `.ts`, `.mjs`, `.tsx` |
+| `content_scripts.js` | `.js`, `.ts`, `.mjs`, `.tsx` |
+| `user_scripts.api_script` | `.js`, `.ts`, `.mjs`, `.tsx` |
+
+## Sample script declaration in `manifest.json`
+
+Example script declaration in `manifest.json`:
+
+```json theme={null}
+{
+  "manifest_version": 3,
+  "name": "My Extension",
+  "version": "1.0.0",
+  "background": {
+    "service_worker": "./scripts/background.ts"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["./scripts/content-script.ts"]
+    }
+  ]
+}
+```
+
+## Development behavior
+
+* **Content scripts:** Extension.js injects hot module replacement (HMR)/remount flow for fast updates.
+* **Extension pages:** Page scripts follow page HMR behavior.
+* **Background/service worker:** Script updates can trigger a hard extension reload depending on the change type.
+* **Entrypoint list changes:** When a manifest edit adds, removes, or renames a script entry, a running `extension dev` session restarts its compiler and reloads the extension. You do not restart the command. From the release after 4.1.41, the session also restarts when a script moves to another manifest key, such as the same file moved from `background.scripts` to `background.service_worker`.
+
+## Script locations and conventions
+
+* Use `scripts/` at project root for script-centric extension entries.
+* Use `pages/` for HTML entrypoints with their own scripts.
+* Keep manifest-referenced paths stable; avoid moving entry files without updating manifest.
+
+## Transform and bundling defaults
+
+* SWC is the default transformer for JS/TS/JSX/TSX.
+* A Chromium build compiles for `chrome >= 100`, or for the `minimum_chrome_version` that the manifest sets.
+* From the release after 4.2.0, a Firefox build compiles for `firefox >= 98`, or for the major version of the Gecko `strict_min_version` that the manifest sets. Earlier releases compiled a Firefox build with no `strict_min_version` for `chrome >= 100`.
+* From the release after 4.2.0, a Safari build compiles for `safari >= 15.4`. It reads no version from the manifest, because the Xcode project holds that floor.
+* The CSS minimizer of a production build uses the same targets as the scripts.
+* Extension.js uses browser-first `package.json` field resolution (`browser`, `module`, `main`).
+* Extension.js emits entries predictably and does not split code into separate output files by default.
+* Path resolution rewrites static extension-path literals in supported APIs.
+
+## Dynamic import caveats
+
+* Content-script dynamic import has runtime constraints; Extension.js uses loader fallbacks where possible.
+* The platform does not allow `import()` or a late `importScripts` in a service worker. Up to 4.1.41, a lazy import in a Chromium service worker failed at runtime. From the release after 4.1.41, the build bundles it into the worker file, and the module still runs only when first imported. See [Lazy loading](/docs/implementation-guide/lazy-loading).
+
+## Best practices
+
+* Keep entry scripts thin and move feature logic into shared modules.
+* Prefer static import paths for extension APIs so path resolution can normalize them safely.
+* Avoid unnecessary dynamic import in content scripts and service workers.
+* Treat manifest script list edits as structural changes in development workflows.
+
+## Next steps
+
+* Understand update outcomes in [dev update behavior](/docs/workflows/dev-update-behavior).
+* Learn how to structure files with [Special folders](/docs/features/special-folders).
+* Continue with [background scripts and service workers](/docs/implementation-guide/background).

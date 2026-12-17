@@ -1,0 +1,181 @@
+# Trigger toolbar actions and commands
+Source: https://extension.js.org/docs/debugging/trigger-actions-and-commands
+
+Fire chrome.action.onClicked and chrome.commands.onCommand from the terminal or CI headlessly on Chrome and Firefox, with real-gesture clicks for activeTab.
+
+You can't click a toolbar icon in CI, and a popup-less action only does something when its `onClicked` fires. Extension.js lets you trigger those handlers directly (the toolbar action and keyboard-shortcut commands), so you can exercise them headlessly and assert on what they did.
+
+This works because Extension.js captures your `chrome.action.onClicked` and `chrome.commands.onCommand` listeners at build time (the dev runtime loads before your background code) and replays them on demand. The replay runs in the background context, the same service worker or background page where your listeners live. No window, no mouse, no flake.
+
+[Extension.js: extension open action](https://www.youtube-nocookie.com/embed/vjkEzYMlh5g?rel=0)
+
+> [!NOTE]
+>
+> Requires a dev session started with `--allow-control`. See [Debugging
+> overview](/docs/debugging).
+
+## Trigger the toolbar action
+
+```bash theme={null}
+pnpm extension open action --output json
+```
+
+From 4.4.4, Chrome, Edge and other Chromium-based browsers from version 149 get a simulated toolbar click instead. See [A real toolbar click on Chromium](#a-real-toolbar-click-on-chromium).
+
+On Firefox, and on Chromium before 149, the action works by replay. If the action has a `default_popup`, this opens it. If it doesn't, it replays the `onClicked` listeners:
+
+```json theme={null}
+{
+  "schema": 1,
+  "ok": true,
+  "command": "open",
+  "status": "ok",
+  "value": { "triggered": "onClicked", "listeners": 1, "gesture": false },
+  "error": null,
+  "warnings": []
+}
+```
+
+## Trigger a keyboard command
+
+Replay any `chrome.commands.onCommand` handler by name. The shortcut itself is never pressed:
+
+```bash theme={null}
+pnpm extension open command --name toggle-theme --output json
+```
+
+```json theme={null}
+{
+  "schema": 1,
+  "ok": true,
+  "command": "open",
+  "status": "ok",
+  "value": {
+    "triggered": "command",
+    "command": "toggle-theme",
+    "listeners": 1,
+    "gesture": false
+  },
+  "error": null,
+  "warnings": []
+}
+```
+
+## The one caveat: no user gesture
+
+This applies to keyboard commands everywhere, and to the toolbar action on Firefox and on Chromium before 149. Replay invokes your handler, but it is **not** a real user click, so the browser does not attach a user gesture. The practical consequence:
+
+> [!WARNING]
+>
+> A real toolbar click grants temporary **`activeTab`** and satisfies
+> gesture-gated APIs (`chrome.permissions.request`, interactive
+> `chrome.identity.getAuthToken`). A replay does not. So a handler that relies
+> on `activeTab` (`chrome.scripting.executeScript` on the active tab,
+> `chrome.tabs.captureVisibleTab`) will behave differently than a real click.
+
+Extension.js tells you when this matters: the result reports `gesture: false`, and adds a `warning` when your manifest declares `activeTab`:
+
+```json theme={null}
+{
+  "schema": 1,
+  "ok": true,
+  "command": "open",
+  "status": "ok",
+  "value": {
+    "triggered": "onClicked",
+    "listeners": 1,
+    "gesture": false,
+    "warning": "replayed without a user gesture: activeTab is NOT granted, so APIs that depend on it (scripting on the active tab, captureVisibleTab) behave differently than a real click"
+  },
+  "error": null,
+  "warnings": []
+}
+```
+
+For most handler logic (toggling state, writing storage, opening a tab, messaging), replay is exactly what you want: deterministic and scriptable. On Chromium 149 and later, the toolbar action gets the real click described next.
+
+## When a surface is already open or cannot open
+
+From the release after 4.1.39, `extension open` answers three Firefox cases in plain terms:
+
+* `open popup` or `open action` on a popup that is already open succeeds, and the value carries `"alreadyOpen": true`.
+* When another panel is open in the browser window, the call fails with `E_COMMAND_UNSUPPORTED_FOR_TARGET`, because one panel shows at a time. The hint tells you to close the open panel and run the command again.
+* `open sidebar` is refused with `E_NOT_IMPLEMENTED`, because a `sidebar_action` sidebar opens only on a user action. The reason and the hint read:
+
+```plaintext theme={null}
+the sidebar comes from sidebar_action here and opens only on a user action, so the CLI cannot open it
+Open it from the Firefox sidebar button, or View > Sidebar. Once it is open, extension eval --context sidebar and extension inspect --context sidebar reach it.
+```
+
+## A real toolbar click on Chromium
+
+From 4.4.4, `extension open popup` and `extension open action` send a simulated toolbar click to the active tab in Chrome, Edge and other Chromium-based browsers from version 149. The browser treats it like a person's click and grants `activeTab` on that tab. The click opens the real popup, or opens or closes the side panel when the extension opens one on a toolbar click. With neither, it fires `chrome.action.onClicked`. An `activeTab` extension can then be shown working with no one at the keyboard, headless included.
+
+```bash theme={null}
+pnpm extension open popup --output json
+```
+
+```json theme={null}
+{
+  "schema": 1,
+  "ok": true,
+  "command": "open",
+  "status": "ok",
+  "value": {
+    "via": "trigger_action",
+    "gesture": true,
+    "tab": { "url": "https://example.org/" },
+    "manifestKey": "action",
+    "activeTabGranted": true,
+    "popupUrl": "chrome-extension://<id>/action/index.html",
+    "opened": "popup"
+  },
+  "error": null,
+  "warnings": []
+}
+```
+
+* `activeTabGranted` appears when the manifest declares `activeTab`.
+* With no popup and no side panel, the value carries `"triggered": "onClicked"` and no `popupUrl`.
+* `open action` on an action with a popup carries `"triggered": "popup"`.
+* A click can open a side panel, for example after `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })`. Then `open action` and `open popup` both carry `"triggered": "sidebar"`, with the panel page in `sidebarUrl`. The value has no `popupUrl` and no `opened`.
+* When the side panel is already open, the click closes it, as a person's click does. The value then also carries `"closed": true`. Run the command again to open the panel.
+* The click goes to the active tab. When two tabs show the same URL, it goes to the first one and brings it to the front.
+
+Chromium 146 to 148 have the click, but they refuse it over the debugging port with `Method not allowed`. Extension.js sends the click through that port, so it needs Chromium 149 or later.
+
+When the click cannot be sent, for example on a browser older than 149, `open popup` fails with `E_USER_GESTURE_REQUIRED`, and the message ends with the reason. From 4.4.5, that reason names the Chromium version the session runs and says that the click needs Chromium 149 or later. The hint offers `--browser=chrome` for a current build, which `extension install chrome` fetches. A session started with `--allow-control` on a browser older than 149 also says so when it launches. `open action` on an action without a popup falls back to the replay above. From 4.4.5, when the replay finds no `onClicked` listener, `open action` reports the refused click instead. This happens, for example, when the toolbar button opens a side panel.
+
+Keyboard commands still replay without a gesture. For driving arbitrary pages or an extension you did not build, run [chrome-devtools-mcp](/docs/integrations/chrome-devtools-mcp) alongside Extension.js.
+
+## In CI: assert your action handler ran
+
+Boot a session, fire the action, and assert on the side effect, with no browser UI and no Playwright. This is the whole loop in a GitHub Actions job:
+
+```yaml theme={null}
+- run: |
+    pnpm extension dev --browser=chromium --allow-control &
+    pnpm extension dev --browser=chromium --wait --output json
+    pnpm extension open action --browser=chromium --output json
+    pnpm extension storage get --key lastClickedAt --browser=chromium --output json \
+      | node -e 'process.exit(JSON.parse(require("fs").readFileSync(0)).value?.lastClickedAt ? 0 : 1)'
+```
+
+The first line boots the session in the background. The second is the readiness gate: `--wait`
+waits for that session's [ready contract](/docs/contracts/ready-json) and exits, it never
+launches anything itself. Keep both in one `run:` step so the backgrounded server and the gate
+share a shell.
+
+Because the trigger is deterministic and headless, it's a reliable gate. The same path is exercised by Extension.js's own `smoke:open-action` check, which fires the action *and* a command, then reads `chrome.storage` back to prove each handler actually executed.
+
+See [CI templates](/docs/workflows/ci-templates#test-handlers-without-a-browser-ui) for the full pipeline.
+
+## Cross-browser
+
+`open action` and `open command` are built on the in-browser companion, so they run on **both Chrome and Firefox**. They touch only `addListener`, nothing engine-specific, and are verified on both. A single `background.service_worker` source works on Firefox too: Extension.js translates it to a `background.scripts` event page for the Firefox build. (The real toolbar click is Chromium-only, from version 149. See above.)
+
+## Next steps
+
+* [Debugging overview](/docs/debugging): the full control surface.
+* [CI templates](/docs/workflows/ci-templates): wire this into a pull-request gate.
+* [Chrome DevTools MCP](/docs/integrations/chrome-devtools-mcp): fidelity vs. portability, side by side.
