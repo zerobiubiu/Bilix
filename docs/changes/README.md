@@ -22,5 +22,6 @@
 | 0016 | [项目 Logo 替换为蓝粉播放标识](./0016-项目Logo替换为蓝粉播放标识.md) | 变更记录 | 已执行 |
 | 0017 | [工具栏扩展图标裁切放大](./0017-工具栏扩展图标裁切放大.md) | 变更记录 | 已执行 |
 | 0018 | [开源发布与 CRX 打包](./0018-开源发布与CRX打包.md) | 变更记录 | 已执行 |
+| 0019 | [GitHub Actions 自动发布与中文安装说明](./0019-GitHubActions自动发布与中文安装说明.md) | 变更记录 | 已执行 |
 
 按编号阅读；当前有效实现以 `src/core/`、`src/features/`、`src/background/`、`pages/` 与 [`docs/bilibili-surface.md`](../bilibili-surface.md) 为准。

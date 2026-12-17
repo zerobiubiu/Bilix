@@ -26,6 +26,7 @@
 | [changes/0016-项目Logo替换为蓝粉播放标识.md](./changes/0016-项目Logo替换为蓝粉播放标识.md) | 变更记录 | 已执行 | 以用户提供的 SVG 替换 `logo.svg`，重新导出 16–128px 透明 PNG 图标集；网页悬浮入口与面板头部复用新 Logo |
 | [changes/0017-工具栏扩展图标裁切放大.md](./changes/0017-工具栏扩展图标裁切放大.md) | 变更记录 | 已执行 | 收紧 `logo.svg` viewBox 与 PNG 图标裁切至紧贴边缘，放大工具栏 action 图标并适配网页悬浮入口尺寸 |
 | [changes/0018-开源发布与CRX打包.md](./changes/0018-开源发布与CRX打包.md) | 变更记录 | 已执行 | 新增 MIT `LICENSE`、开源项目 README、零依赖 CRX3 打包脚本、Chrome CRX/ZIP Release 发布 |
+| [changes/0019-GitHubActions自动发布与中文安装说明.md](./changes/0019-GitHubActions自动发布与中文安装说明.md) | 变更记录 | 已执行 | 中文 About/描述、GitHub Actions 自动打包发布、CRX 非商店限制 FAQ 与 CI 类型声明修复 |
 | [changes/README.md](./changes/README.md) | 变更记录索引 | 参考 | 变更记录清单 |
 
 ## 规范
