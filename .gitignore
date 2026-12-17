@@ -33,9 +33,6 @@ yarn-error.log*
 .crx-key/
 *.pem
 
-# extension.js
-extension-env.d.ts
-
 # extension.js local session state
 .extension-js
 
