@@ -16,8 +16,9 @@
 | 主页 | https://github.com/zerobiubiu/Bilix |
 | 支持链接 | https://github.com/zerobiubiu/Bilix/issues |
 | 隐私政策链接 | https://github.com/zerobiubiu/Bilix/blob/main/PRIVACY.md |
-| 上传包 | 使用 `bunx extension build --browser=chrome --zip` 生成的 `dist/Bilix-v1.0.0-chrome.zip`（上传 ZIP，不上传 CRX） |
+| 上传包 | `dist/Bilix-v1.0.0-chrome.zip`（由 `bunx extension build --browser=chrome --zip` 生成；上传 ZIP，不上传 CRX） |
 | 商店图标 | `src/images/icon-128.png`（128×128 PNG） |
+| 商店截图 | `store-assets/screenshots/*.png`（1280×800 PNG，共 4 张） |
 
 ## 2. 商店列表文案
 
@@ -41,11 +42,15 @@ Bilix 是一个面向哔哩哔哩（bilibili.com）网页视频页的播放器�
 声明：Bilix 与哔哩哔哩官方无关联；请仅用于下载你拥有保存权利的内容，遵守哔哩哔哩服务条款与版权规定。
 ```
 
-**截图要求（需自行截取上传 1–5 张）**
+**截图（已生成，1280×800 PNG，可直接上传）**
 
-- 尺寸：1280×800 或 640×400（PNG/JPG）。
-- 建议内容：① 视频页底部 MPV 风格底栏与时间线缩略图；② 展开的 Bilix 悬浮工具箱；③ 视频下载与合集下载列表；④ 字幕下载/设置面板。
-- 可选宣传图：小图 440×280、大图 1400×560（PNG/JPG）。
+1. `store-assets/screenshots/01-toolbox-overview.png`：悬浮工具箱概览（快捷操作、视频信息、清晰度下载、字幕下载）
+2. `store-assets/screenshots/02-player-bar-preview.png`：MPV 风格底栏与时间线帧预览
+3. `store-assets/screenshots/03-collection-batch-download.png`：UP 合集批量下载与合集命名
+4. `store-assets/screenshots/04-advanced-download.png`：高级模式、CDN 线路与区间切片
+
+- 上述截图均为 1280×800 PNG，使用匿名访问的公开 B 站页面截取，不含个人信息。
+- 可选宣传图（小图 440×280、大图 1400×560）可按需从截图或 Logo 另行制作。
 
 ## 3. 隐私与权限填写
 
